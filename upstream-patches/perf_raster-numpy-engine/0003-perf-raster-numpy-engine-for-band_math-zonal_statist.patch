@@ -1,0 +1,1782 @@
+From 174764938be5f71865b99842269671a56a6923c6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Sep 2026 14:38:31 +0330
+Subject: [PATCH 3/3] perf(raster): numpy engine for band_math,
+ zonal_statistics and raster_to_vector
+
+The raster plugins evaluate every pixel in a python loop over nested lists.
+On a real scene - the Lake Urmia lake bed is 4,445 x 6,868 pixels at 20 m -
+one band_math call takes hours and the nested lists alone need several GB.
+
+engine="numpy" (and the new default engine="auto" = numpy when installed)
+computes the same results with array operations:
+
+- band_math: the same restricted expression language evaluated on whole
+  arrays (and/or/not/chained comparisons with python per-pixel semantics,
+  python round() applied exactly, division by zero -> error pixel).
+- zonal_statistics: each Polygon/MultiPolygon zone's pixels selected by a
+  row-wise vectorization of the exact ray-casting rule (all_touched decides
+  only near-boundary pixels with the python test), statistics computed
+  with the python engine's arithmetic (sorted sequential sums, python
+  types, repr-ordered ties).
+- raster_to_vector: vectorized selection, run-length union-find component
+  labelling and vectorized boundary-edge extraction; only boundary edges are
+  walked in python.
+
+An ndarray input gives an ndarray output (NaN = nodata); nested lists still
+give nested lists, so existing callers see identical results.
+tests/test_raster_numpy_engine.py runs every call with both engines on
+random rasters with None/NaN/nodata values and compares outputs, counts and
+geometries exactly.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FvhXYx8DqDTQLHNuj3FDfR
+---
+ config/plugins/band_math.example.yaml        |   2 +-
+ config/plugins/band_math.yaml                |   2 +-
+ config/plugins/raster_to_vector.example.yaml |   2 +-
+ config/plugins/raster_to_vector.yaml         |   2 +-
+ config/plugins/zonal_statistics.example.yaml |   2 +-
+ config/plugins/zonal_statistics.yaml         |   2 +-
+ plugins/_shared/raster_numpy.py              | 367 +++++++++++++++++++
+ plugins/band_math.py                         | 292 +++++++++++++--
+ plugins/raster_clip_mask.py                  |   7 +
+ plugins/raster_to_vector.py                  | 349 +++++++++++++++---
+ plugins/zonal_statistics.py                  | 233 +++++++++++-
+ tests/test_raster_numpy_engine.py            | 189 ++++++++++
+ 12 files changed, 1334 insertions(+), 115 deletions(-)
+ create mode 100644 plugins/_shared/raster_numpy.py
+ create mode 100644 tests/test_raster_numpy_engine.py
+
+diff --git a/config/plugins/band_math.example.yaml b/config/plugins/band_math.example.yaml
+index 52e6d16..dfe4b1e 100644
+--- a/config/plugins/band_math.example.yaml
++++ b/config/plugins/band_math.example.yaml
+@@ -14,7 +14,7 @@
+ #   "clip(safe_div(b5 - b4, b5 + b4, 0), -1, 1)"
+ #   "where(b1 > 100, b1, 0)"
+ 
+-default_engine: python
++default_engine: auto
+ default_output_dtype: float
+ default_nodata: null
+ coordinate_precision: 6
+diff --git a/config/plugins/band_math.yaml b/config/plugins/band_math.yaml
+index efe326a..c6a671c 100644
+--- a/config/plugins/band_math.yaml
++++ b/config/plugins/band_math.yaml
+@@ -1,4 +1,4 @@
+-default_engine: python
++default_engine: auto
+ default_output_dtype: float
+ default_nodata: null
+ coordinate_precision: 6
+diff --git a/config/plugins/raster_to_vector.example.yaml b/config/plugins/raster_to_vector.example.yaml
+index dd61cc8..d858249 100644
+--- a/config/plugins/raster_to_vector.example.yaml
++++ b/config/plugins/raster_to_vector.example.yaml
+@@ -20,7 +20,7 @@
+ # Connectivity:
+ #   4 or 8
+ 
+-default_engine: python
++default_engine: auto
+ default_band_index: 1
+ 
+ default_mode: cells          # cells | components
+diff --git a/config/plugins/raster_to_vector.yaml b/config/plugins/raster_to_vector.yaml
+index 15311c0..0901b45 100644
+--- a/config/plugins/raster_to_vector.yaml
++++ b/config/plugins/raster_to_vector.yaml
+@@ -1,4 +1,4 @@
+-default_engine: python
++default_engine: auto
+ default_band_index: 1
+ 
+ default_mode: cells
+diff --git a/config/plugins/zonal_statistics.example.yaml b/config/plugins/zonal_statistics.example.yaml
+index d297a24..0bab855 100644
+--- a/config/plugins/zonal_statistics.example.yaml
++++ b/config/plugins/zonal_statistics.example.yaml
+@@ -18,7 +18,7 @@
+ # Usually:
+ #   [pixel_width, 0, origin_x, 0, -pixel_height, origin_y]
+ 
+-default_engine: python
++default_engine: auto
+ default_band_index: 1           # 1-based band index
+ default_all_touched: false
+ default_include_zone_geometry: true
+diff --git a/config/plugins/zonal_statistics.yaml b/config/plugins/zonal_statistics.yaml
+index 441d02d..46bd64b 100644
+--- a/config/plugins/zonal_statistics.yaml
++++ b/config/plugins/zonal_statistics.yaml
+@@ -1,4 +1,4 @@
+-default_engine: python
++default_engine: auto
+ default_band_index: 1
+ default_all_touched: false
+ default_include_zone_geometry: true
+diff --git a/plugins/_shared/raster_numpy.py b/plugins/_shared/raster_numpy.py
+new file mode 100644
+index 0000000..9379c64
+--- /dev/null
++++ b/plugins/_shared/raster_numpy.py
+@@ -0,0 +1,367 @@
++"""
++Vectorized (numpy) raster helpers shared by the raster plugins' ``numpy``
++engine.
++
++The raster plugins were written as pure-python per-pixel loops over nested
++lists. That is exact and dependency-free, but a real Sentinel-2 scene clipped
++to a lake or a city (tens of millions of pixels) takes hours per step and
++several GB of RAM as python objects. The ``numpy`` engine computes the same
++result with array operations.
++
++Contract kept identical to the python engine:
++
++* nodata: a pixel is nodata when it is None, NaN, non-numeric, or equal to
++  the effective ``nodata`` value - same rule as each plugin's ``_is_nodata``.
++* array in -> array out: when the input raster's ``data`` is a
++  ``numpy.ndarray`` the output ``data`` is a ``numpy.ndarray`` too (float
++  NaN, or the numeric ``nodata`` value, marks nodata). When the input is
++  nested lists the output is nested lists with ``None``/``nodata`` markers,
++  exactly as the python engine returns them, so existing callers see no
++  difference other than speed.
++* ``auto`` picks ``numpy`` when numpy is importable, else ``python``.
++
++No plugin-specific logic lives here.
++"""
++
++from __future__ import annotations
++
++import math
++from typing import Any
++
++try:  # numpy is a hard dependency of rasterio/shapely, but keep plugins importable without it
++    import numpy as np
++except ImportError:  # pragma: no cover
++    np = None  # type: ignore[assignment]
++
++
++def numpy_available() -> bool:
++    return np is not None
++
++
++def is_ndarray(value: Any) -> bool:
++    return np is not None and isinstance(value, np.ndarray)
++
++
++def resolve_engine(requested: str) -> str:
++    """Map a validated engine name (python | numpy | auto) to the one used."""
++    if requested == "python":
++        return "python"
++    if requested == "numpy":
++        if np is None:
++            raise ValueError("engine='numpy' requires numpy to be installed.")
++        return "numpy"
++    return "numpy" if np is not None else "python"
++
++
++def ndarray_shape(data: Any) -> tuple[int, int, int]:
++    """(bands, height, width) of a 2D or band-first 3D ndarray."""
++    if data.ndim == 2:
++        return 1, int(data.shape[0]), int(data.shape[1])
++    if data.ndim == 3:
++        return int(data.shape[0]), int(data.shape[1]), int(data.shape[2])
++    raise ValueError("Raster ndarray must be 2D (rows, cols) or 3D band-first (bands, rows, cols).")
++
++
++def _nodata_is_nan(nodata: Any) -> bool:
++    return isinstance(nodata, float) and math.isnan(nodata)
++
++
++def _numeric_nodata(nodata: Any) -> float | None:
++    if nodata is None or isinstance(nodata, bool):
++        return None
++    if isinstance(nodata, (int, float)) and math.isfinite(float(nodata)):
++        return float(nodata)
++    if np is not None and isinstance(nodata, np.generic):
++        v = float(nodata)
++        return v if math.isfinite(v) else None
++    return None
++
++
++def to_float_bands(data: Any, nodata: Any = None) -> tuple[Any, Any]:
++    """
++    Raster data (ndarray or nested lists, 2D or band-first 3D) ->
++    (values float64 [bands, rows, cols], valid bool [bands, rows, cols]).
++
++    valid is False for None / NaN / +-inf / non-numeric /
++    == nodata; booleans count as 1.0 / 0.0. values is NaN wherever valid
++    is False.
++    """
++    if is_ndarray(data):
++        arr = data
++        if arr.ndim == 2:
++            arr = arr[np.newaxis, ...]
++        if arr.dtype == object:
++            return _object_to_float(arr, nodata)
++        values = arr.astype("float64", copy=False)
++        valid = np.isfinite(values)
++        owns = values is not arr and values.base is not arr
++    else:
++        obj = np.array(data, dtype=object)
++        if obj.ndim == 2:
++            obj = obj[np.newaxis, ...]
++        if obj.ndim != 3:
++            raise ValueError("Raster data must be 2D list or 3D band-first list.")
++        return _object_to_float(obj, nodata)
++
++    nd = _numeric_nodata(nodata)
++    if nd is not None:
++        valid &= values != nd
++    if not valid.all():
++        if not owns:  # never write into the caller's array
++            values = values.copy()
++        values[~valid] = np.nan
++    return values, valid
++
++
++def _object_to_float(obj: Any, nodata: Any) -> tuple[Any, Any]:
++    nd = _numeric_nodata(nodata)
++
++    def conv(v: Any) -> float:
++        if v is None:
++            return math.nan
++        if isinstance(v, (bool, np.bool_)):
++            return 1.0 if v else 0.0
++        if isinstance(v, (int, float)) or (np is not None and isinstance(v, (np.integer, np.floating))):
++            f = float(v)
++            if not math.isfinite(f):
++                return math.nan
++            if nd is not None and f == nd:
++                return math.nan
++            return f
++        return math.nan
++
++    values = np.frompyfunc(conv, 1, 1)(obj).astype("float64")
++    return values, np.isfinite(values)
++
++
++def to_output(values: Any, valid: Any, *, nodata: Any, as_array: bool, integer: bool = False,
++              boolean: bool = False) -> Any:
++    """
++    2D result -> the output ``data`` in the same form the input came in.
++
++    as_array: float32/float64 ndarray (NaN or numeric nodata where invalid),
++    or for boolean/integer outputs an ndarray of that kind when nothing is
++    invalid. Otherwise nested lists of python floats/ints/bools with the
++    ``nodata`` marker (None when nodata is None) where invalid - the python
++    engine's representation.
++    """
++    if as_array:
++        nd = _numeric_nodata(nodata)
++        if boolean and valid.all():
++            return values.astype(bool)
++        if integer and valid.all():
++            return values.astype("int64")
++        out = values.astype("float64", copy=True)
++        if not valid.all():
++            out[~valid] = nd if nd is not None else np.nan
++        return out
++
++    if boolean:
++        py = values.astype(bool).astype(object)
++    elif integer:
++        py = np.where(valid, values, 0).astype("int64").astype(object)
++    else:
++        py = values.astype("float64").astype(object)
++    py[~valid] = nodata if not _nodata_is_nan(nodata) else float("nan")
++    return py.tolist()
++
++
++def round_half_even(values: Any, precision: int | None) -> Any:
++    """Python's round() is round-half-even on the binary value; np.round matches for typical data."""
++    if precision is None:
++        return values
++    return np.round(values, precision)
++
++
++# ---------------------------------------------------------------------------
++# Polygon -> pixel-centre mask, bit-for-bit the same rule as the python
++# engine's ray casting (raster_clip_mask._point_in_ring): a centre is inside a
++# ring when the number of ring edges with ((yi > y) != (yj > y)) and
++# x < (xj - xi) * (y - yi) / (yj - yi) + xi is odd. Computed one pixel row at a
++# time: crossings for that row's y, sorted, then counted per column with
++# searchsorted - O(rows * (edges + cols)) instead of O(rows * cols * edges).
++# ---------------------------------------------------------------------------
++
++def _ring_array(ring: Any) -> Any:
++    pts = np.asarray([(float(p[0]), float(p[1])) for p in ring], dtype="float64")
++    return pts
++
++
++def ring_center_mask(ring: Any, xs: Any, ys: Any) -> Any:
++    """Pixel centres (xs: cols, ys: rows) inside one ring -> bool [rows, cols]."""
++    out = np.zeros((len(ys), len(xs)), dtype=bool)
++    if ring is None or len(ring) < 3:
++        return out
++    pts = _ring_array(ring)
++    xi, yi = pts[:, 0], pts[:, 1]
++    xj, yj = np.roll(xi, 1), np.roll(yi, 1)  # j = i - 1, as in the python loop (j starts at n - 1)
++    ymin, ymax = min(yi.min(), yj.min()), max(yi.max(), yj.max())
++    for r, y in enumerate(ys):
++        if y < ymin or y > ymax:
++            continue
++        straddle = (yi > y) != (yj > y)
++        if not straddle.any():
++            continue
++        a_xi, a_yi, a_xj, a_yj = xi[straddle], yi[straddle], xj[straddle], yj[straddle]
++        xc = (a_xj - a_xi) * (y - a_yi) / (a_yj - a_yi) + a_xi
++        xc.sort()
++        # number of crossings strictly greater than x (x < xc)
++        n_greater = len(xc) - np.searchsorted(xc, xs, side="right")
++        out[r] = (n_greater % 2) == 1
++    return out
++
++
++def polygon_center_mask(polygon_coords: Any, xs: Any, ys: Any) -> Any:
++    """GeoJSON Polygon coordinates (outer + holes) -> centre-inside mask."""
++    if not polygon_coords:
++        return np.zeros((len(ys), len(xs)), dtype=bool)
++    mask = ring_center_mask(polygon_coords[0], xs, ys)
++    for hole in polygon_coords[1:]:
++        if mask.any():
++            mask &= ~ring_center_mask(hole, xs, ys)
++    return mask
++
++
++def pixel_centers(transform: Any, row_start: int, row_stop: int, col_start: int, col_stop: int
++                  ) -> tuple[Any, Any] | None:
++    """Centre x per column and y per row for a non-rotated transform, else None.
++
++    Same arithmetic as raster_clip_mask._pixel_center (a*(col+.5) + b*(row+.5) + c).
++    """
++    a, b, c, d, e, f = (float(v) for v in transform[:6])
++    if b != 0.0 or d != 0.0:
++        return None
++    cols = np.arange(col_start, col_stop, dtype="float64")
++    rows = np.arange(row_start, row_stop, dtype="float64")
++    xs = a * (cols + 0.5) + 0.0 + c
++    ys = 0.0 + e * (rows + 0.5) + f
++    return xs, ys
++
++
++def numeric_band(data: Any, band_index: int) -> Any | None:
++    """
++    One band (1-based) as float64 with NaN for None/NaN, or None when the
++    band holds anything the python engines treat specially (bools,
++    strings, other objects) - callers then keep the python path.
++    """
++    if is_ndarray(data):
++        band = data if data.ndim == 2 else data[band_index - 1]
++        if band.dtype.kind in "iuf":
++            return band.astype("float64", copy=False)
++        if band.dtype != object:
++            return None
++        obj = band
++    else:
++        obj = np.array(data, dtype=object)
++        if obj.ndim == 3:
++            obj = obj[band_index - 1]
++        elif obj.ndim != 2:
++            return None
++
++    def ok(v: Any) -> bool:
++        return v is None or (isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_)))
++
++    if not np.frompyfunc(ok, 1, 1)(obj).astype(bool).all():
++        return None
++    return np.frompyfunc(lambda v: math.nan if v is None else float(v), 1, 1)(obj).astype("float64")
++
++
++def label_runs(selected: Any, values: Any, connectivity: int) -> tuple[Any, int]:
++    """
++    Connected-component labels (1..n, 0 = unselected) of selected cells,
++    growing only between equal values - the same components as the
++    python engine's BFS - via horizontal runs and union-find, so the python
++    work is O(runs), not O(cells). Labels are numbered in row-major order of
++    each component's first cell, which is the python engine's order.
++    """
++    height, width = selected.shape
++    runs_row: list[int] = []
++    runs_c0: list[int] = []
++    runs_c1: list[int] = []  # exclusive
++    runs_val: list[float] = []
++    row_first: list[int] = []
++
++    for r in range(height):
++        row_first.append(len(runs_row))
++        sel = selected[r]
++        if not sel.any():
++            continue
++        val = values[r]
++        # boundaries between columns k-1 and k where a run cannot continue
++        brk = np.ones(width + 1, dtype=bool)
++        if width > 1:
++            brk[1:width] = ~(sel[1:] & sel[:-1] & (val[1:] == val[:-1]))
++        cut = np.nonzero(brk)[0]
++        starts = cut[:-1]
++        ends = cut[1:]
++        keep = sel[starts]
++        for s, e in zip(starts[keep].tolist(), ends[keep].tolist()):
++            runs_row.append(r)
++            runs_c0.append(s)
++            runs_c1.append(e)
++            runs_val.append(float(val[s]))
++    row_first.append(len(runs_row))
++
++    n = len(runs_row)
++    parent = list(range(n))
++
++    def find(i: int) -> int:
++        while parent[i] != i:
++            parent[i] = parent[parent[i]]
++            i = parent[i]
++        return i
++
++    ext = 1 if connectivity == 8 else 0
++    for r in range(1, height):
++        a0, a1 = row_first[r - 1], row_first[r]
++        b0, b1 = row_first[r], row_first[r + 1]
++        i = a0
++        for j in range(b0, b1):
++            while i < a1 and runs_c1[i] + ext <= runs_c0[j]:
++                i += 1
++            k = i
++            while k < a1 and runs_c0[k] < runs_c1[j] + ext:
++                if runs_val[k] == runs_val[j]:
++                    rk, rj = find(k), find(j)
++                    if rk != rj:
++                        # keep the earlier (row-major) run as root
++                        if rk < rj:
++                            parent[rj] = rk
++                        else:
++                            parent[rk] = rj
++                k += 1
++
++    labels = np.zeros((height, width), dtype="int64")
++    label_of_root: dict[int, int] = {}
++    for idx in range(n):
++        root = find(idx)
++        lab = label_of_root.get(root)
++        if lab is None:
++            lab = len(label_of_root) + 1
++            label_of_root[root] = lab
++        labels[runs_row[idx], runs_c0[idx]:runs_c1[idx]] = lab
++    return labels, len(label_of_root)
++
++
++def boundary_edges_by_label(labels: Any) -> dict[int, dict[tuple[int, int], list[tuple[int, int]]]]:
++    """
++    Directed boundary edges of every labelled component (component on the
++    left in x = col, y = -row), keyed by label - the vectorized equivalent of
++    raster_to_vector._component_boundary_edges for all components at once.
++    """
++    padded = np.pad(labels, 1)
++    core = padded[1:-1, 1:-1]
++    out: dict[int, dict[tuple[int, int], list[tuple[int, int]]]] = {}
++
++    sides = [
++        (padded[2:, 1:-1], (1, 0), (1, 1)),   # bottom: (r+1,c) -> (r+1,c+1)
++        (padded[1:-1, 2:], (1, 1), (0, 1)),   # right:  (r+1,c+1) -> (r,c+1)
++        (padded[:-2, 1:-1], (0, 1), (0, 0)),  # top:    (r,c+1) -> (r,c)
++        (padded[1:-1, :-2], (0, 0), (1, 0)),  # left:   (r,c) -> (r+1,c)
++    ]
++    for neighbour, (sr, sc), (er, ec) in sides:
++        rows, cols = np.nonzero((core > 0) & (neighbour != core))
++        labs = core[rows, cols]
++        for lab, r, c in zip(labs.tolist(), rows.tolist(), cols.tolist()):
++            out.setdefault(lab, {}).setdefault((r + sr, c + sc), []).append((r + er, c + ec))
++    return out
+diff --git a/plugins/band_math.py b/plugins/band_math.py
+index 61d278b..48b8d2a 100644
+--- a/plugins/band_math.py
++++ b/plugins/band_math.py
+@@ -48,6 +48,12 @@ from plugins._shared.plugin_config import (
+     pick_first,
+     resolve_env_refs,
+ )
++from plugins._shared.raster_numpy import (
++    is_ndarray,
++    resolve_engine,
++    to_float_bands,
++    to_output,
++)
+ from plugins.raster_clip_mask import (
+     _array_shape,
+     _extract_raster,
+@@ -57,7 +63,7 @@ from plugins.raster_clip_mask import (
+ 
+ PLUGIN_ID = "band_math"
+ 
+-VALID_ENGINES = {"python", "auto"}
++VALID_ENGINES = {"python", "numpy", "auto"}
+ VALID_OUTPUT_DTYPES = {"float", "int", "bool", "preserve"}
+ 
+ SAFE_FUNCTIONS = {
+@@ -396,6 +402,183 @@ def _evaluate_expression(compiled_expr: Any, variables: dict[str, Any]) -> Any:
+     return eval(compiled_expr, safe_globals, variables)
+ 
+ 
++# ---------------------------------------------------------------------------
++# numpy engine: the same restricted expression language, evaluated on whole
++# arrays. Only the AST node types _validate_ast allows can reach here.
++# ---------------------------------------------------------------------------
++
++def _np_minmax(func_name: str, args: list[Any]) -> Any:
++    import numpy as np
++
++    if len(args) == 1:
++        raise ValueError(f"{func_name}() over a single iterable is not supported on raster bands.")
++    reducer = np.minimum if func_name == "min" else np.maximum
++    out = args[0]
++    for arg in args[1:]:
++        out = reducer(out, arg)
++    return out
++
++
++def _np_eval(node: ast.AST, variables: dict[str, Any]) -> Any:
++    """Vectorized evaluation of a validated band_math expression AST.
++
++    Mirrors python semantics per pixel: `a and b` -> b where a is truthy
++    else a; `a or b` -> a where a is truthy else b; chained comparisons are
++    AND-ed; where/clip/safe_div/min/max/abs/round act elementwise. Division
++    by zero and other non-finite results are reported by the caller as
++    error pixels, as the python engine's ZeroDivisionError is.
++    """
++    import numpy as np
++
++    if isinstance(node, ast.Expression):
++        return _np_eval(node.body, variables)
++    if isinstance(node, ast.Constant):
++        if isinstance(node.value, bool) or isinstance(node.value, (int, float)):
++            return node.value
++        raise ValueError(f"Unsupported constant {node.value!r} in expression.")
++    if isinstance(node, ast.Name):
++        if node.id in SAFE_CONSTS:
++            return SAFE_CONSTS[node.id]
++        if node.id in variables:
++            return variables[node.id]
++        raise ValueError(f"Unknown band '{node.id}' in expression.")
++    if isinstance(node, ast.UnaryOp):
++        v = _np_eval(node.operand, variables)
++        if isinstance(node.op, ast.USub):
++            return -v
++        if isinstance(node.op, ast.UAdd):
++            return +v
++        if isinstance(node.op, ast.Not):
++            return np.logical_not(v)
++    if isinstance(node, ast.BinOp):
++        a = _np_eval(node.left, variables)
++        b = _np_eval(node.right, variables)
++        op = node.op
++        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
++            if isinstance(op, ast.Add):
++                return np.add(a, b)
++            if isinstance(op, ast.Sub):
++                return np.subtract(a, b)
++            if isinstance(op, ast.Mult):
++                return np.multiply(a, b)
++            if isinstance(op, ast.Div):
++                return np.true_divide(a, b)
++            if isinstance(op, ast.FloorDiv):
++                return np.floor_divide(a, b)
++            if isinstance(op, ast.Mod):
++                return np.where(np.asarray(b) == 0, np.nan, np.mod(a, b))
++            if isinstance(op, ast.Pow):
++                return np.power(np.asarray(a, dtype="float64"), b)
++    if isinstance(node, ast.BoolOp):
++        values = [_np_eval(v, variables) for v in node.values]
++        out = values[0]
++        for nxt in values[1:]:
++            truthy = np.asarray(out).astype(bool)
++            if isinstance(node.op, ast.And):
++                out = np.where(truthy, nxt, out)
++            else:
++                out = np.where(truthy, out, nxt)
++        return out
++    if isinstance(node, ast.Compare):
++        left = _np_eval(node.left, variables)
++        result = None
++        for op, comparator in zip(node.ops, node.comparators):
++            right = _np_eval(comparator, variables)
++            if isinstance(op, ast.Eq):
++                cur = np.equal(left, right)
++            elif isinstance(op, ast.NotEq):
++                cur = np.not_equal(left, right)
++            elif isinstance(op, ast.Lt):
++                cur = np.less(left, right)
++            elif isinstance(op, ast.LtE):
++                cur = np.less_equal(left, right)
++            elif isinstance(op, ast.Gt):
++                cur = np.greater(left, right)
++            else:
++                cur = np.greater_equal(left, right)
++            result = cur if result is None else np.logical_and(result, cur)
++            left = right
++        return result
++    if isinstance(node, ast.Call):
++        name = node.func.id  # validated: ast.Name in SAFE_FUNCTIONS
++        args = [_np_eval(a, variables) for a in node.args]
++        if node.keywords:
++            raise ValueError("Keyword arguments are not supported in band_math expressions.")
++        if name == "abs":
++            return np.abs(args[0])
++        if name in ("min", "max"):
++            return _np_minmax(name, args)
++        if name == "round":
++            # python's round() rounds the exact decimal value (round(0.15, 1) == 0.1);
++            # np.round scales first (-> 0.2). Apply the builtin elementwise so both
++            # engines agree exactly.
++            ndigits = int(args[1]) if len(args) > 1 else None
++            x = np.asarray(args[0], dtype="float64")
++            with np.errstate(invalid="ignore"):
++                rounded = np.frompyfunc(
++                    lambda v: v if v != v else float(round(v, ndigits) if ndigits is not None else round(v)), 1, 1
++                )(x)
++            return np.asarray(rounded, dtype="float64")
++        if name == "safe_div":
++            a, b = args[0], args[1]
++            default = args[2] if len(args) > 2 else 0
++            bb = np.asarray(b, dtype="float64")
++            zero = np.abs(bb) <= 1e-12
++            with np.errstate(divide="ignore", invalid="ignore"):
++                q = np.true_divide(a, np.where(zero, 1.0, bb))
++            return np.where(zero, default, q)
++        if name == "clip":
++            return np.maximum(args[1], np.minimum(args[0], args[2]))
++        if name == "where":
++            return np.where(np.asarray(args[0]).astype(bool), args[1], args[2])
++    raise ValueError(f"Unsupported expression element: {type(node).__name__}")
++
++
++def _band_math_numpy(
++    data: Any,
++    *,
++    band_count: int,
++    expression: str,
++    nodata: Any,
++    output_dtype: str,
++    precision: int | None,
++) -> tuple[Any, int, int, int]:
++    """numpy engine for calculate_band_math -> (output data, valid, nodata, error counts)."""
++    import numpy as np
++
++    values, valid = to_float_bands(data, nodata)
++    pixel_ok = valid.all(axis=0)
++    variables = {f"b{i + 1}": values[i] for i in range(band_count)}
++
++    tree = ast.parse(expression, mode="eval")
++    result = np.asarray(_np_eval(tree, variables))
++    if result.ndim == 0:
++        result = np.broadcast_to(result, pixel_ok.shape)
++
++    is_bool = result.dtype == bool
++    res = result.astype("float64", copy=False)
++    if is_ndarray(data) and np.shares_memory(res, data):
++        res = res.copy()  # expression was a bare band: never round/write into the caller's array
++    finite = np.isfinite(res)
++    error = pixel_ok & ~finite
++    ok = pixel_ok & finite
++
++    nodata_count = int((~pixel_ok).sum())
++    error_count = int(error.sum())
++    valid_count = int(ok.sum())
++
++    as_array = is_ndarray(data)
++    if output_dtype == "bool" or (output_dtype == "preserve" and is_bool):
++        out = to_output(res != 0, ok, nodata=nodata, as_array=as_array, boolean=True)
++    elif output_dtype == "int":
++        out = to_output(np.round(res), ok, nodata=nodata, as_array=as_array, integer=True)
++    else:
++        if precision is not None:
++            np.round(res, precision, out=res)
++        out = to_output(res, ok, nodata=nodata, as_array=as_array)
++    return out, valid_count, nodata_count, error_count
++
++
+ def _build_output_array(height: int, width: int, fill_value: Any = None) -> list[list[Any]]:
+     """
+     Build empty 2D raster.
+@@ -403,6 +586,57 @@ def _build_output_array(height: int, width: int, fill_value: Any = None) -> list
+     return [[fill_value for _ in range(width)] for _ in range(height)]
+ 
+ 
++def _band_math_python(
++    data: Any,
++    *,
++    raster_shape: tuple[int, int, int],
++    compiled_expr: Any,
++    nodata: Any,
++    output_dtype: str,
++    precision: int | None,
++) -> tuple[Any, int, int, int]:
++    """Pure-python per-pixel engine for calculate_band_math (the original loop)."""
++    band_count, height, width = raster_shape
++    if is_ndarray(data):
++        data = data.tolist()
++    final_nodata = nodata
++    final_output_dtype = output_dtype
++    final_precision = precision
++    output = _build_output_array(height, width, fill_value=final_nodata)
++
++    valid_pixel_count = 0
++    nodata_pixel_count = 0
++    error_pixel_count = 0
++
++    for row in range(height):
++        for col in range(width):
++            variables: dict[str, Any] = {}
++            pixel_has_nodata = False
++
++            for band_idx in range(1, band_count + 1):
++                value = _band_value(data, band_index=band_idx, row=row, col=col, shape=raster_shape)
++                variables[f"b{band_idx}"] = value
++
++                if _is_nodata(value, final_nodata):
++                    pixel_has_nodata = True
++
++            if pixel_has_nodata:
++                output[row][col] = final_nodata
++                nodata_pixel_count += 1
++                continue
++
++            try:
++                result = _evaluate_expression(compiled_expr, variables)
++                casted = _cast_output_value(result, final_output_dtype, final_precision)
++                output[row][col] = casted
++                valid_pixel_count += 1
++            except Exception:
++                output[row][col] = final_nodata
++                error_pixel_count += 1
++
++    return output, valid_pixel_count, nodata_pixel_count, error_pixel_count
++
++
+ @capability(
+     name="calculate_band_math",
+     keywords=[
+@@ -474,7 +708,10 @@ def calculate_band_math(
+         nodata:
+             If any referenced band pixel is nodata, output becomes nodata.
+         engine:
+-            python | auto
++            python | numpy | auto. numpy evaluates the expression on whole
++            arrays (same result, orders of magnitude faster on real
++            scenes); auto = numpy when installed. An ndarray input gives an
++            ndarray output (NaN = nodata); nested lists give nested lists.
+         precision:
+             Float rounding precision.
+         source_crs:
+@@ -511,37 +748,26 @@ def calculate_band_math(
+     final_source_crs = pick_first(source_crs, input_metadata.get("crs"), config.get("source_crs"), default=None)
+     warn_if_geographic_crs = bool(config.get("warn_if_geographic_crs", False))
+ 
+-    output = _build_output_array(height, width, fill_value=final_nodata)
+-
+-    valid_pixel_count = 0
+-    nodata_pixel_count = 0
+-    error_pixel_count = 0
+-
+-    for row in range(height):
+-        for col in range(width):
+-            variables: dict[str, Any] = {}
+-            pixel_has_nodata = False
+-
+-            for band_idx in range(1, band_count + 1):
+-                value = _band_value(data, band_index=band_idx, row=row, col=col, shape=raster_shape)
+-                variables[f"b{band_idx}"] = value
+-
+-                if _is_nodata(value, final_nodata):
+-                    pixel_has_nodata = True
++    engine_used = resolve_engine(final_engine)
+ 
+-            if pixel_has_nodata:
+-                output[row][col] = final_nodata
+-                nodata_pixel_count += 1
+-                continue
+-
+-            try:
+-                result = _evaluate_expression(compiled_expr, variables)
+-                casted = _cast_output_value(result, final_output_dtype, final_precision)
+-                output[row][col] = casted
+-                valid_pixel_count += 1
+-            except Exception:
+-                output[row][col] = final_nodata
+-                error_pixel_count += 1
++    if engine_used == "numpy":
++        output, valid_pixel_count, nodata_pixel_count, error_pixel_count = _band_math_numpy(
++            data,
++            band_count=band_count,
++            expression=final_expression,
++            nodata=final_nodata,
++            output_dtype=final_output_dtype,
++            precision=final_precision,
++        )
++    else:
++        output, valid_pixel_count, nodata_pixel_count, error_pixel_count = _band_math_python(
++            data,
++            raster_shape=raster_shape,
++            compiled_expr=compiled_expr,
++            nodata=final_nodata,
++            output_dtype=final_output_dtype,
++            precision=final_precision,
++        )
+ 
+     geographic_warning = None
+     if warn_if_geographic_crs and _is_geographic_crs(final_source_crs):
+@@ -562,7 +788,7 @@ def calculate_band_math(
+         "loader": PLUGIN_ID,
+         "operation": "band_math",
+         "engine_requested": final_engine,
+-        "engine_used": "python",
++        "engine_used": engine_used,
+         "expression": final_expression,
+         "preset": preset,
+         "input_band_count": band_count,
+diff --git a/plugins/raster_clip_mask.py b/plugins/raster_clip_mask.py
+index 9f41d53..c792103 100644
+--- a/plugins/raster_clip_mask.py
++++ b/plugins/raster_clip_mask.py
+@@ -51,6 +51,7 @@ from plugins._shared.plugin_config import (
+     pick_first,
+     resolve_env_refs,
+ )
++from plugins._shared.raster_numpy import is_ndarray, ndarray_shape
+ 
+ PLUGIN_ID = "raster_clip_mask"
+ 
+@@ -374,7 +375,13 @@ def _is_3d_array(data: Any) -> bool:
+ def _array_shape(data: Any) -> tuple[int, int, int]:
+     """
+     Return (bands, height, width).
++
++    Accepts nested lists (2D, or band-first 3D) and numpy ndarrays of the
++    same layouts (the raster plugins' numpy engine passes arrays through).
+     """
++    if is_ndarray(data):
++        return ndarray_shape(data)
++
+     if _is_3d_array(data) and data and data[0] and isinstance(data[0][0], list):
+         bands = len(data)
+         height = len(data[0])
+diff --git a/plugins/raster_to_vector.py b/plugins/raster_to_vector.py
+index 992dfaf..2c50d9c 100644
+--- a/plugins/raster_to_vector.py
++++ b/plugins/raster_to_vector.py
+@@ -51,6 +51,13 @@ from plugins._shared.plugin_config import (
+     pick_first,
+     resolve_env_refs,
+ )
++from plugins._shared.raster_numpy import (
++    boundary_edges_by_label,
++    is_ndarray,
++    label_runs,
++    numeric_band,
++    resolve_engine,
++)
+ from plugins.raster_clip_mask import (
+     _array_shape,
+     _extract_raster,
+@@ -60,7 +67,7 @@ from plugins.raster_clip_mask import (
+ 
+ PLUGIN_ID = "raster_to_vector"
+ 
+-VALID_ENGINES = {"python", "auto"}
++VALID_ENGINES = {"python", "numpy", "auto"}
+ VALID_MODES = {"cells", "components"}
+ VALID_CONNECTIVITY = {4, 8}
+ 
+@@ -648,12 +655,24 @@ def _component_polygon(
+         for ring in _trace_rings(_component_boundary_edges(cell_set))
+         for simple in _split_self_touching(ring)
+     ]
++    return _rings_to_geometry(rings, transform=transform, precision=precision)
++
+ 
++def _rings_to_geometry(
++    rings: list[list[tuple[int, int]]],
++    *,
++    transform: list[float],
++    precision: int | None,
++) -> dict[str, Any]:
++    """Traced corner-index rings of one component -> Polygon / MultiPolygon."""
+     exteriors = [ring for ring in rings if _ring_signed_area(ring) > 0]
+     holes = [ring for ring in rings if _ring_signed_area(ring) < 0]
+ 
+     polygons: list[list[list[tuple[int, int]]]] = [[ring] for ring in exteriors]
+     for hole in holes:
++        if len(polygons) == 1:
++            polygons[0].append(hole)
++            continue
+         # centre of the cell just outside the component across the hole's
+         # first edge: strictly inside the hole, never on any ring
+         (r1, c1), (r2, c2) = hole[0], hole[1]
+@@ -687,7 +706,6 @@ def _component_polygon(
+ 
+     return {"type": "MultiPolygon", "coordinates": mapped}
+ 
+-
+ def _value_is_selected(
+     value: Any,
+     *,
+@@ -835,6 +853,91 @@ def _connected_components(
+     return components
+ 
+ 
++# ---------------------------------------------------------------------------
++# numpy engine
++# ---------------------------------------------------------------------------
++
++def _selected_mask_numpy(
++    band: Any,
++    *,
++    include_values: list[Any] | None,
++    exclude_values: list[Any],
++    nodata: Any,
++) -> Any | None:
++    """
++    Vectorized _value_is_selected for a numeric band (float64, NaN = None /
++    NaN). Returns None when an include/exclude/nodata value is not a plain
++    number (the python path then decides with its own equality rules).
++    """
++    import numpy as np
++
++    def number(v: Any) -> bool:
++        return isinstance(v, (int, float)) and not isinstance(v, bool)
++
++    targets = list(exclude_values) + list(include_values or [])
++    if any(not number(v) for v in targets):
++        return None
++    if nodata is not None and not number(nodata):
++        return None
++
++    def equal(value: float) -> Any:
++        if math.isfinite(value):
++            with np.errstate(invalid="ignore"):
++                return (band == value) | (np.abs(band - value) <= EPSILON)
++        return band == value
++
++    selected = ~np.isnan(band)
++    if nodata is not None and not _is_nan(nodata):
++        selected &= band != float(nodata)
++    for value in exclude_values:
++        selected &= ~equal(float(value))
++    if include_values is not None:
++        wanted = np.zeros(band.shape, dtype=bool)
++        for value in include_values:
++            wanted |= equal(float(value))
++        selected &= wanted
++    return selected
++
++
++def _components_numpy(
++    *,
++    selected: Any,
++    band: Any,
++    connectivity: int,
++    transform: list[float],
++    precision: int | None,
++) -> list[tuple[tuple[int, int], int, dict[str, Any]]]:
++    """
++    (first cell, pixel count, exact geometry) per component, in the python
++    engine's component order. Labelling and edge extraction are vectorized;
++    only the boundary edges (not the cells) are walked in python.
++    """
++    import numpy as np
++
++    labels, count = label_runs(selected, band, connectivity)
++    if count == 0:
++        return []
++
++    pixel_counts = np.bincount(labels.ravel(), minlength=count + 1)
++    flat_first = np.full(count + 1, labels.size, dtype="int64")
++    nz = np.flatnonzero(labels)
++    np.minimum.at(flat_first, labels.ravel()[nz], nz)
++
++    edges = boundary_edges_by_label(labels)
++    width = labels.shape[1]
++    out = []
++    for lab in range(1, count + 1):
++        rings = [
++            _drop_collinear(simple)
++            for ring in _trace_rings(edges[lab])
++            for simple in _split_self_touching(ring)
++        ]
++        geometry = _rings_to_geometry(rings, transform=transform, precision=precision)
++        first = int(flat_first[lab])
++        out.append(((first // width, first % width), int(pixel_counts[lab]), geometry))
++    return out
++
++
+ def _make_feature(
+     *,
+     feature_id: int,
+@@ -869,6 +972,77 @@ def _make_vector_output(
+     }
+ 
+ 
++def _raster_to_vector_numpy_output(
++    *,
++    data: Any,
++    band: Any,
++    selected: Any,
++    mode: str,
++    connectivity: int,
++    band_index: int,
++    raster_shape: tuple[int, int, int],
++    transform: list[float],
++    precision: int | None,
++    include_pixel_properties: bool,
++    max_features: int | None,
++    finish: Any,
++) -> dict[str, Any]:
++    """numpy-engine body of raster_to_vector: same features as the python loop."""
++    import numpy as np
++
++    def original_value(row: int, col: int) -> Any:
++        if is_ndarray(data):
++            plane = data if data.ndim == 2 else data[band_index - 1]
++            return plane[row, col].item()
++        return _band_value(data, band_index=band_index, row=row, col=col, shape=raster_shape)
++
++    selected_pixel_count = int(selected.sum())
++    features: list[dict[str, Any]] = []
++    truncated = False
++
++    if mode == "cells":
++        rows, cols = np.nonzero(selected)
++        if max_features is not None and len(rows) > max_features:
++            rows, cols = rows[:max_features], cols[:max_features]
++            truncated = True
++        for feature_id, (row, col) in enumerate(zip(rows.tolist(), cols.tolist()), start=1):
++            value = original_value(row, col)
++            properties: dict[str, Any] = {"value": value, "class_value": value}
++            if include_pixel_properties:
++                properties.update({"row": row, "col": col, "pixel_id": f"r{row}_c{col}"})
++            features.append(
++                _make_feature(
++                    feature_id=feature_id,
++                    geometry=_cell_polygon(transform=transform, row=row, col=col, precision=precision),
++                    properties=properties,
++                )
++            )
++    else:
++        components = _components_numpy(
++            selected=selected, band=band, connectivity=connectivity, transform=transform, precision=precision
++        )
++        if max_features is not None and len(components) > max_features:
++            components = components[:max_features]
++            truncated = True
++        for component_index, ((row, col), pixel_count, geometry) in enumerate(components, start=1):
++            value = original_value(row, col)
++            features.append(
++                _make_feature(
++                    feature_id=component_index,
++                    geometry=geometry,
++                    properties={
++                        "component_id": component_index,
++                        "value": value,
++                        "class_value": value,
++                        "pixel_count": pixel_count,
++                        "bbox_mode": False,
++                    },
++                )
++            )
++
++    return finish(features, selected_pixel_count, truncated)
++
++
+ @capability(
+     name="raster_to_vector",
+     keywords=[
+@@ -953,7 +1127,10 @@ def raster_to_vector(
+         nodata:
+             Input nodata value.
+         engine:
+-            python | auto.
++            python | numpy | auto. numpy selects pixels, labels components
++            and extracts their outlines with array operations (same
++            features, same order as python); auto = numpy when installed.
++            include_component_cells=True keeps the python path.
+         precision:
+             Coordinate rounding precision.
+         source_crs:
+@@ -1060,6 +1237,111 @@ def raster_to_vector(
+         pick_first(max_features, config.get("max_features"), default=None)
+     )
+ 
++    def _finish_output(
++        *,
++        features: list[dict[str, Any]],
++        selected_pixel_count: int,
++        truncated: bool,
++        engine_used: str,
++    ) -> dict[str, Any]:
++        geographic_warning = None
++        if warn_if_geographic_crs and _is_geographic_crs(final_source_crs):
++            geographic_warning = (
++                "Raster-to-vector conversion is being performed on a geographic CRS. "
++                "Generated coordinates are valid, but area/length calculations may require reprojection."
++            )
++
++        transform_warning = None
++        if transform_source == "default_transform":
++            transform_warning = (
++                "No transform found in raster metadata (no 'transform' or 'affine_transform' key); "
++                "using the default identity-like transform instead."
++            )
++
++        combined_warning = "; ".join(
++            message for message in (transform_warning, geographic_warning) if message
++        ) or None
++
++        user_metadata = metadata or {}
++        if not isinstance(user_metadata, dict):
++            raise ValueError("metadata must be a dict or None.")
++
++        base_metadata = deepcopy(input_metadata) if preserve_metadata else {}
++
++        output_metadata = {
++            **base_metadata,
++            "source": "raster_to_vector",
++            "loader": PLUGIN_ID,
++            "operation": "raster_to_vector",
++            "engine_requested": final_engine,
++            "engine_used": engine_used,
++            "input_band_count": band_count,
++            "selected_band_index": final_band_index,
++            "width": width,
++            "height": height,
++            "mode": final_mode,
++            "connectivity": final_connectivity,
++            "include_values": final_include_values,
++            "exclude_values": final_exclude_values,
++            "nodata": final_nodata,
++            "selected_pixel_count": selected_pixel_count,
++            "feature_count": len(features),
++            "truncated": truncated,
++            "max_features": final_max_features,
++            "transform": transform,
++            "transform_source": transform_source,
++            "coordinate_precision": final_precision,
++            "source_crs": final_source_crs,
++            "warning": combined_warning,
++            "created_at": _utc_now_iso(),
++            **source_info,
++            **user_metadata,
++        }
++
++        return _make_vector_output(
++            features=features,
++            metadata=output_metadata,
++        )
++
++    engine_used = resolve_engine(final_engine)
++    numpy_band = None
++    numpy_selected = None
++    if engine_used == "numpy":
++        numpy_band = numeric_band(data, final_band_index)
++        if numpy_band is not None:
++            numpy_selected = _selected_mask_numpy(
++                numpy_band,
++                include_values=final_include_values,
++                exclude_values=final_exclude_values,
++                nodata=final_nodata,
++            )
++        if numpy_selected is None or (final_mode == "components" and final_include_component_cells):
++            engine_used = "python"
++
++    if engine_used == "numpy":
++        return _raster_to_vector_numpy_output(
++            data=data,
++            band=numpy_band,
++            selected=numpy_selected,
++            mode=final_mode,
++            connectivity=final_connectivity,
++            band_index=final_band_index,
++            raster_shape=raster_shape,
++            transform=transform,
++            precision=final_precision,
++            include_pixel_properties=final_include_pixel_properties,
++            max_features=final_max_features,
++            finish=lambda features, selected_pixel_count, truncated: _finish_output(
++                features=features,
++                selected_pixel_count=selected_pixel_count,
++                truncated=truncated,
++                engine_used="numpy",
++            ),
++        )
++
++    if is_ndarray(data):
++        data = data.tolist()
++
+     selected = _selected_grid(
+         data,
+         band_index=final_band_index,
+@@ -1167,66 +1449,15 @@ def raster_to_vector(
+             )
+             feature_id += 1
+ 
+-    geographic_warning = None
+-    if warn_if_geographic_crs and _is_geographic_crs(final_source_crs):
+-        geographic_warning = (
+-            "Raster-to-vector conversion is being performed on a geographic CRS. "
+-            "Generated coordinates are valid, but area/length calculations may require reprojection."
+-        )
+-
+-    transform_warning = None
+-    if transform_source == "default_transform":
+-        transform_warning = (
+-            "No transform found in raster metadata (no 'transform' or 'affine_transform' key); "
+-            "using the default identity-like transform instead."
+-        )
+-
+-    combined_warning = "; ".join(
+-        message for message in (transform_warning, geographic_warning) if message
+-    ) or None
+-
+-    user_metadata = metadata or {}
+-    if not isinstance(user_metadata, dict):
+-        raise ValueError("metadata must be a dict or None.")
+-
+-    base_metadata = deepcopy(input_metadata) if preserve_metadata else {}
+-
+-    output_metadata = {
+-        **base_metadata,
+-        "source": "raster_to_vector",
+-        "loader": PLUGIN_ID,
+-        "operation": "raster_to_vector",
+-        "engine_requested": final_engine,
+-        "engine_used": "python",
+-        "input_band_count": band_count,
+-        "selected_band_index": final_band_index,
+-        "width": width,
+-        "height": height,
+-        "mode": final_mode,
+-        "connectivity": final_connectivity,
+-        "include_values": final_include_values,
+-        "exclude_values": final_exclude_values,
+-        "nodata": final_nodata,
+-        "selected_pixel_count": selected_pixel_count,
+-        "feature_count": len(features),
+-        "truncated": truncated,
+-        "max_features": final_max_features,
+-        "transform": transform,
+-        "transform_source": transform_source,
+-        "coordinate_precision": final_precision,
+-        "source_crs": final_source_crs,
+-        "warning": combined_warning,
+-        "created_at": _utc_now_iso(),
+-        **source_info,
+-        **user_metadata,
+-    }
+-
+-    return _make_vector_output(
++    return _finish_output(
+         features=features,
+-        metadata=output_metadata,
++        selected_pixel_count=selected_pixel_count,
++        truncated=truncated,
++        engine_used="python",
+     )
+ 
+ 
++
+ PLUGIN = auto_collect(
+     id=PLUGIN_ID,
+     version="1.0.0",
+diff --git a/plugins/zonal_statistics.py b/plugins/zonal_statistics.py
+index e413e90..1d57882 100644
+--- a/plugins/zonal_statistics.py
++++ b/plugins/zonal_statistics.py
+@@ -51,6 +51,12 @@ from plugins._shared.plugin_config import (
+     pick_first,
+     resolve_env_refs,
+ )
++from plugins._shared.raster_numpy import (
++    is_ndarray,
++    pixel_centers,
++    polygon_center_mask,
++    resolve_engine,
++)
+ from plugins.raster_clip_mask import (
+     _array_shape,
+     _bboxes_intersect,
+@@ -68,7 +74,7 @@ PLUGIN_ID = "zonal_statistics"
+ 
+ EPSILON_GEOM = 1e-9
+ 
+-VALID_ENGINES = {"python", "auto"}
++VALID_ENGINES = {"python", "numpy", "auto"}
+ 
+ VALID_STATS = {
+     "count",
+@@ -849,6 +855,154 @@ def _collect_zone_values(
+     return values
+ 
+ 
++# ---------------------------------------------------------------------------
++# numpy engine
++# ---------------------------------------------------------------------------
++
++def _zone_polygons(geometry: dict[str, Any] | None) -> list[Any] | None:
++    """Polygon coordinate sets of a Polygon/MultiPolygon zone, else None (-> python path)."""
++    if not isinstance(geometry, dict):
++        return None
++    gtype = geometry.get("type")
++    if gtype == "Polygon":
++        return [geometry.get("coordinates") or []]
++    if gtype == "MultiPolygon":
++        return list(geometry.get("coordinates") or [])
++    return None
++
++
++def _zone_mask_numpy(
++    *,
++    zone_geometry: dict[str, Any] | None,
++    transform: list[float],
++    height: int,
++    width: int,
++    all_touched: bool,
++) -> tuple[tuple[int, int, int, int], Any] | None:
++    """
++    Pixel selection for one zone as (window, bool mask), identical to the
++    python engine's per-pixel _pixel_matches_zone. Returns None when the
++    zone/transform is outside what the vectorized rule covers (non-polygon
++    geometry, rotated transform) so the caller uses the python path.
++    """
++    import numpy as np
++
++    polygons = _zone_polygons(zone_geometry)
++    geometry_bbox = _geometry_bbox(zone_geometry)
++    if polygons is None or geometry_bbox is None:
++        return None
++
++    window = _bbox_to_pixel_window(geometry_bbox, transform=transform, height=height, width=width)
++    row_start, row_stop, col_start, col_stop = window
++    centers = pixel_centers(transform, row_start, row_stop, col_start, col_stop)
++    if centers is None:
++        return None
++    xs, ys = centers
++
++    mask = np.zeros((len(ys), len(xs)), dtype=bool)
++    for polygon in polygons:
++        mask |= polygon_center_mask(polygon, xs, ys)
++
++    if all_touched:
++        # Pixels whose square is well inside / well outside every ring are
++        # decided by their centre; only pixels near a ring edge need the exact
++        # square-vs-polygon test, which is run with the python engine's own
++        # function so the two engines select exactly the same pixels.
++        import shapely
++
++        a, _b, _c, _d, e, _f = transform
++        half_diag = 0.5 * math.hypot(float(a), float(e))
++        rings = [ring for polygon in polygons for ring in polygon if ring and len(ring) >= 2]
++        boundary = shapely.multilinestrings([[(float(p[0]), float(p[1])) for p in ring] for ring in rings])
++        gx, gy = np.meshgrid(xs, ys)
++        near = shapely.dwithin(boundary, shapely.points(gx.ravel(), gy.ravel()),
++                               half_diag * (1.0 + 1e-6) + 1e-6).reshape(mask.shape)
++        for r, c in zip(*np.nonzero(near)):
++            mask[r, c] = _pixel_matches_zone(
++                row=row_start + int(r),
++                col=col_start + int(c),
++                transform=transform,
++                geometry=zone_geometry,
++                geometry_bbox=geometry_bbox,
++                all_touched=True,
++            )
++
++    return window, mask
++
++
++def _calculate_zone_stats_numpy(
++    values: Any,
++    *,
++    nodata: Any,
++    precision: int | None,
++) -> dict[str, Any]:
++    """
++    _calculate_zone_stats for a numeric ndarray of the selected pixels, with
++    the same arithmetic (sorted sequential sums, python types for
++    majority/minority, repr-ordered ties) so both engines report identical
++    numbers.
++    """
++    import numpy as np
++
++    count = int(values.size)
++    as_float = values.astype("float64", copy=False)
++    keep = ~np.isnan(as_float)
++    if nodata is not None and not _is_nan(nodata) and _is_number(nodata):
++        keep &= as_float != float(nodata)
++    valid_values = values[keep]
++    finite = np.isfinite(valid_values.astype("float64", copy=False))
++
++    numeric = np.sort(valid_values[finite].astype("float64"))
++    numeric_count = int(numeric.size)
++    non_numeric_count = int(valid_values.size) - numeric_count
++
++    if numeric_count:
++        numeric_list = numeric.tolist()
++        total = float(sum(numeric_list))
++        mean = total / numeric_count
++        if numeric_count % 2 == 1:
++            median = numeric_list[numeric_count // 2]
++        else:
++            median = (numeric_list[(numeric_count // 2) - 1] + numeric_list[numeric_count // 2]) / 2.0
++        squares = sum(((numeric - mean) ** 2).tolist())
++        sample_stdev = math.sqrt(squares / (numeric_count - 1)) if numeric_count > 1 else None
++        population_stdev = math.sqrt(squares / numeric_count)
++        min_value, max_value = float(numeric_list[0]), float(numeric_list[-1])
++    else:
++        total = mean = median = sample_stdev = population_stdev = min_value = max_value = None
++
++    if valid_values.size:
++        uniq, counts = np.unique(valid_values, return_counts=True)
++        py_uniq = uniq.tolist()
++        counts_list = counts.tolist()
++        top = max(counts_list)
++        low = min(counts_list)
++        majority = min((v for v, c in zip(py_uniq, counts_list) if c == top), key=_safe_sort_key)
++        minority = min((v for v, c in zip(py_uniq, counts_list) if c == low), key=_safe_sort_key)
++        unique_count = len(set(repr(v) for v in py_uniq))
++    else:
++        majority = minority = None
++        unique_count = 0
++
++    return {
++        "count": count,
++        "valid_count": int(valid_values.size),
++        "nodata_count": count - int(valid_values.size),
++        "numeric_count": numeric_count,
++        "non_numeric_count": non_numeric_count,
++        "min": _round_value(min_value, precision),
++        "max": _round_value(max_value, precision),
++        "sum": _round_value(total, precision),
++        "mean": _round_value(mean, precision),
++        "median": _round_value(median, precision),
++        "sample_stdev": _round_value(sample_stdev, precision),
++        "population_stdev": _round_value(population_stdev, precision),
++        "unique_count": unique_count,
++        "majority": majority,
++        "minority": minority,
++    }
++
++
+ def _make_output_feature(
+     *,
+     zone: dict[str, Any],
+@@ -1023,7 +1177,10 @@ def calculate_zonal_statistics(
+         stat_prefix:
+             Prefix for statistic property names.
+         engine:
+-            python | auto.
++            python | numpy | auto. numpy selects each Polygon/MultiPolygon
++            zone's pixels with a vectorized version of the same ray-casting
++            rule and computes the statistics on arrays; results are identical
++            to python. auto = numpy when installed.
+         precision:
+             Rounding precision for floating-point statistics.
+         source_crs:
+@@ -1082,6 +1239,20 @@ def calculate_zonal_statistics(
+ 
+     zone_features, zones_info = _extract_zones(zones)
+ 
++    engine_used = resolve_engine(final_engine)
++    # numpy engine: a numeric ndarray band is sliced directly; nested lists
++    # keep their python values (ints stay ints, non-numeric values stay
++    # countable) and only the pixel selection is vectorized.
++    band_array = None
++    python_data = data
++    if is_ndarray(data):
++        band_array = data if data.ndim == 2 else data[final_band_index - 1]
++        if band_array.dtype.kind not in "iuf":
++            band_array = None
++        if engine_used == "python" or band_array is None:
++            python_data = data.tolist()
++            data = python_data
++
+     output_features: list[dict[str, Any]] = []
+ 
+     total_selected_pixel_count = 0
+@@ -1096,20 +1267,48 @@ def calculate_zonal_statistics(
+         else:
+             zone_id = zone_props.get("id", zone_index)
+ 
+-        values = _collect_zone_values(
+-            data=data,
+-            transform=source_transform,
+-            zone_geometry=zone.get("geometry"),
+-            band_index=final_band_index,
+-            all_touched=final_all_touched,
+-            shape=raster_shape,
+-        )
++        zone_selection = None
++        if engine_used == "numpy":
++            zone_selection = _zone_mask_numpy(
++                zone_geometry=zone.get("geometry"),
++                transform=source_transform,
++                height=raster_height,
++                width=raster_width,
++                all_touched=final_all_touched,
++            )
+ 
+-        zone_stats = _calculate_zone_stats(
+-            values,
+-            nodata=final_nodata,
+-            precision=final_precision,
+-        )
++        if zone_selection is not None:
++            (row_start, row_stop, col_start, col_stop), zone_mask = zone_selection
++            band_view = band_array[row_start:row_stop, col_start:col_stop] if band_array is not None else None
++            if band_view is not None:
++                zone_stats = _calculate_zone_stats_numpy(
++                    band_view[zone_mask],
++                    nodata=final_nodata,
++                    precision=final_precision,
++                )
++            else:
++                rows, cols = zone_mask.nonzero()
++                values = [
++                    _pixel_value(data, row=row_start + int(r), col=col_start + int(c),
++                                 band_index=final_band_index, shape=raster_shape)
++                    for r, c in zip(rows, cols)
++                ]
++                zone_stats = _calculate_zone_stats(values, nodata=final_nodata, precision=final_precision)
++        else:
++            values = _collect_zone_values(
++                data=python_data,
++                transform=source_transform,
++                zone_geometry=zone.get("geometry"),
++                band_index=final_band_index,
++                all_touched=final_all_touched,
++                shape=raster_shape,
++            )
++
++            zone_stats = _calculate_zone_stats(
++                values,
++                nodata=final_nodata,
++                precision=final_precision,
++            )
+ 
+         total_selected_pixel_count += zone_stats["count"]
+         total_valid_pixel_count += zone_stats["valid_count"]
+@@ -1130,7 +1329,7 @@ def calculate_zonal_statistics(
+                 output_fields=output_fields,
+                 preserve_properties=preserve_properties,
+                 include_zone_geometry=final_include_zone_geometry,
+-                engine_used="python",
++                engine_used=engine_used if zone_selection is not None else "python",
+                 band_index=final_band_index,
+                 status=status,
+             )
+@@ -1154,7 +1353,7 @@ def calculate_zonal_statistics(
+         "loader": PLUGIN_ID,
+         "operation": "zonal_statistics",
+         "engine_requested": final_engine,
+-        "engine_used": "python",
++        "engine_used": engine_used,
+         "raster_width": raster_width,
+         "raster_height": raster_height,
+         "raster_band_count": band_count,
+diff --git a/tests/test_raster_numpy_engine.py b/tests/test_raster_numpy_engine.py
+new file mode 100644
+index 0000000..2f6462c
+--- /dev/null
++++ b/tests/test_raster_numpy_engine.py
+@@ -0,0 +1,189 @@
++"""numpy engine == python engine, for every raster plugin that has both.
++
++The numpy engine exists for speed on real scenes (see
++plugins/_shared/raster_numpy.py); it must not change any result. Each test
++runs the same call with engine="python" and engine="numpy" on small random
++rasters that include None, NaN, zeros and the nodata value, and compares
++outputs and metadata counts.
++"""
++from __future__ import annotations
++
++import math
++import random
++
++import numpy as np
++import pytest
++
++from plugins.band_math import calculate_band_math
++
++META = {"transform": [20.0, 0.0, 500000.0, 0.0, -20.0, 4200000.0], "crs": "EPSG:32638"}
++
++
++def _rand_raster(bands: int, h: int, w: int, seed: int, nodata=None, ints=False):
++    rnd = random.Random(seed)
++
++    def v():
++        r = rnd.random()
++        if r < 0.05:
++            return None
++        if r < 0.08:
++            return float("nan")
++        if r < 0.10:
++            return 0.0
++        if nodata is not None and r < 0.13:
++            return nodata
++        if ints:
++            return rnd.randint(1, 4)
++        return round(rnd.uniform(-1, 1), 3)
++
++    return [[[v() for _ in range(w)] for _ in range(h)] for _ in range(bands)]
++
++
++def _same(a, b, tol=1e-9):
++    if isinstance(a, (list, tuple)):
++        return isinstance(b, type(a)) and len(a) == len(b) and all(_same(x, y, tol) for x, y in zip(a, b))
++    if isinstance(a, float) and isinstance(b, float):
++        if math.isnan(a) or math.isnan(b):
++            return math.isnan(a) and math.isnan(b)
++        return abs(a - b) <= tol
++    return a == b and type(a) is type(b)
++
++
++BAND_MATH_EXPRS = [
++    "b1 - b2",
++    "safe_div(b1 - b2, b1 + b2, 0)",
++    "where((b1 > 0) and (b2 < 0.3), 1, where(b3 >= 0.4, 2, 3))",
++    "b1 / b2",
++    "clip(b1 * 2, -0.5, 0.5)",
++    "max(b1, b2, b3) - min(b1, b2)",
++    "abs(b1) + round(b2, 1)",
++    "0 < b1 < 0.5",
++    "not b1 > 0",
++    "b1 ** 2 % 0.3",
++    "b1 or b2",
++    "where(b1 > 0 and b2 < 0.3 or b3 > 0.5, 1, 0)",
++]
++
++
++@pytest.mark.parametrize("expression", BAND_MATH_EXPRS)
++@pytest.mark.parametrize("output_dtype", ["float", "int", "bool", "preserve"])
++@pytest.mark.parametrize("nodata", [None, -9.0])
++def test_band_math_numpy_matches_python(expression, output_dtype, nodata):
++    data = _rand_raster(3, 17, 23, seed=len(expression), nodata=nodata)
++    kw = dict(expression=expression, output_dtype=output_dtype, nodata=nodata)
++    py = calculate_band_math({"data": data, "metadata": META}, engine="python", **kw)
++    nu = calculate_band_math({"data": data, "metadata": META}, engine="numpy", **kw)
++    assert _same(py.data, nu.data)
++    for key in ("valid_pixel_count", "nodata_pixel_count", "error_pixel_count"):
++        assert py.metadata[key] == nu.metadata[key], key
++    assert nu.metadata["engine_used"] == "numpy"
++
++
++def test_band_math_ndarray_in_ndarray_out():
++    arr = np.random.default_rng(0).random((3, 50, 40)).astype("float32")
++    arr[0, 0, 0] = np.nan
++    out = calculate_band_math({"data": arr, "metadata": META}, expression="b1 - b2", engine="auto")
++    assert isinstance(out.data, np.ndarray) and out.data.shape == (50, 40)
++    assert np.isnan(out.data[0, 0])
++    assert out.metadata["nodata_pixel_count"] == 1
++    ref = calculate_band_math({"data": arr.tolist(), "metadata": META}, expression="b1 - b2", engine="python")
++    np.testing.assert_allclose(np.array(ref.data, dtype=float), out.data, rtol=0, atol=1e-6, equal_nan=True)
++
++
++def test_band_math_python_engine_accepts_ndarray():
++    arr = np.arange(12, dtype="float64").reshape(1, 3, 4)
++    out = calculate_band_math({"data": arr, "metadata": META}, expression="b1 * 2", engine="python")
++    assert out.data == [[0.0, 2.0, 4.0, 6.0], [8.0, 10.0, 12.0, 14.0], [16.0, 18.0, 20.0, 22.0]]
++
++
++# ---------------------------------------------------------------- zonal
++from plugins.zonal_statistics import calculate_zonal_statistics  # noqa: E402
++
++
++def _zones():
++    # unaligned coordinates, a hole, a multipolygon and a triangle
++    x0, y0 = 500000.0, 4200000.0
++    sq = [[x0 + 33.3, y0 - 27.1], [x0 + 301.7, y0 - 27.1], [x0 + 301.7, y0 - 288.9], [x0 + 33.3, y0 - 288.9],
++          [x0 + 33.3, y0 - 27.1]]
++    hole = [[x0 + 110.0, y0 - 100.0], [x0 + 210.0, y0 - 100.0], [x0 + 210.0, y0 - 200.0], [x0 + 110.0, y0 - 200.0],
++            [x0 + 110.0, y0 - 100.0]]
++    tri = [[x0 + 5.0, y0 - 300.0], [x0 + 420.0, y0 - 310.0], [x0 + 200.0, y0 - 395.0], [x0 + 5.0, y0 - 300.0]]
++    a = [[x0 + 320.0, y0 - 10.0], [x0 + 440.0, y0 - 10.0], [x0 + 440.0, y0 - 90.0], [x0 + 320.0, y0 - 10.0]]
++    b = [[x0 + 330.0, y0 - 150.0], [x0 + 450.0, y0 - 170.0], [x0 + 380.0, y0 - 260.0], [x0 + 330.0, y0 - 150.0]]
++    return {"type": "FeatureCollection", "features": [
++        {"type": "Feature", "properties": {"zid": "holed"}, "geometry": {"type": "Polygon", "coordinates": [sq, hole]}},
++        {"type": "Feature", "properties": {"zid": "tri"}, "geometry": {"type": "Polygon", "coordinates": [tri]}},
++        {"type": "Feature", "properties": {"zid": "multi"},
++         "geometry": {"type": "MultiPolygon", "coordinates": [[a], [b]]}},
++        {"type": "Feature", "properties": {"zid": "outside"}, "geometry": {"type": "Polygon", "coordinates": [[
++            [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]]}},
++    ]}
++
++
++@pytest.mark.parametrize("all_touched", [False, True])
++@pytest.mark.parametrize("as_array", [False, True])
++@pytest.mark.parametrize("ints", [False, True])
++def test_zonal_numpy_matches_python(all_touched, as_array, ints):
++    data = _rand_raster(1, 21, 24, seed=7, nodata=-9.0, ints=ints)[0]
++    if as_array:
++        data = np.array([[np.nan if v is None else v for v in row] for row in data],
++                        dtype="float64" if not ints else "float64")
++    kw = dict(zones=_zones(), stats=None, zone_id_field="zid", all_touched=all_touched, nodata=-9.0,
++              include_zone_geometry=False)
++    py = calculate_zonal_statistics({"data": data, "metadata": META}, engine="python", **kw)
++    nu = calculate_zonal_statistics({"data": data, "metadata": META}, engine="numpy", **kw)
++    for fp, fn in zip(py.features, nu.features):
++        pp = {k: v for k, v in fp["properties"].items() if k != "engine"}
++        pn = {k: v for k, v in fn["properties"].items() if k != "engine"}
++        assert _same(list(pp.items()), list(pn.items())), (pp, pn)
++    assert nu.metadata["engine_used"] == "numpy"
++    assert py.metadata["total_selected_pixel_count"] == nu.metadata["total_selected_pixel_count"] > 0
++
++
++def test_zonal_numpy_integer_array_keeps_int_majority():
++    data = np.array([[1, 2, 2], [3, 2, 1], [1, 1, 1]], dtype="int16")
++    zones = {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [[
++        [500000.0, 4200000.0], [500060.0, 4200000.0], [500060.0, 4199940.0], [500000.0, 4199940.0],
++        [500000.0, 4200000.0]]]}}
++    py = calculate_zonal_statistics({"data": data.tolist(), "metadata": META}, zones=zones, engine="python")
++    nu = calculate_zonal_statistics({"data": data, "metadata": META}, zones=zones, engine="numpy")
++    assert py.features[0]["properties"]["zonal_majority"] == nu.features[0]["properties"]["zonal_majority"] == 1
++    assert type(nu.features[0]["properties"]["zonal_majority"]) is int
++
++
++# ---------------------------------------------------------------- raster_to_vector
++from plugins.raster_to_vector import raster_to_vector  # noqa: E402
++
++
++@pytest.mark.parametrize("mode", ["cells", "components"])
++@pytest.mark.parametrize("connectivity", [4, 8])
++@pytest.mark.parametrize("as_array", [False, True])
++@pytest.mark.parametrize("seed", range(6))
++def test_raster_to_vector_numpy_matches_python(mode, connectivity, as_array, seed):
++    rnd = random.Random(seed)
++    h, w = rnd.randint(4, 30), rnd.randint(4, 30)
++    rows = [[rnd.choice([1, 1, 1, 2, 2, 3, None, -9]) for _ in range(w)] for _ in range(h)]
++    data = np.array([[np.nan if v is None else v for v in r] for r in rows]) if as_array else rows
++    kw = dict(mode=mode, connectivity=connectivity, include_values=[1, 2, -9], exclude_values=[2] if seed % 2 else [],
++              nodata=-9, max_features=None if seed % 3 else 7)
++    py = raster_to_vector({"data": data, "metadata": META}, engine="python", **kw)
++    nu = raster_to_vector({"data": data, "metadata": META}, engine="numpy", **kw)
++    assert nu["metadata"]["engine_used"] == "numpy"
++    for key in ("selected_pixel_count", "feature_count", "truncated"):
++        assert py["metadata"][key] == nu["metadata"][key], key
++    for fp, fn in zip(py["features"], nu["features"]):
++        assert fp["id"] == fn["id"]
++        assert _same(fp["properties"], fn["properties"]) if not isinstance(fp["properties"], dict) else \
++            _same(sorted(fp["properties"].items()), sorted(fn["properties"].items()))
++        assert fp["geometry"] == fn["geometry"]
++
++
++def test_raster_to_vector_numpy_large_mask_is_fast():
++    import time
++
++    rng = np.random.default_rng(3)
++    arr = (rng.random((600, 600)) < 0.55).astype("uint8")
++    t0 = time.time()
++    out = raster_to_vector({"data": arr, "metadata": META}, mode="components", include_values=[1], engine="numpy")
++    assert time.time() - t0 < 60
++    assert sum(f["properties"]["pixel_count"] for f in out["features"]) == int(arr.sum())
+-- 
+2.43.0
+

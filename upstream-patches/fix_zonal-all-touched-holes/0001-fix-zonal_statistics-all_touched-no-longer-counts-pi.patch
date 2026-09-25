@@ -1,0 +1,178 @@
+From 763624b040099db8d2d0aca46367549dffbe01ed Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Sep 2026 14:38:26 +0330
+Subject: [PATCH] fix(zonal_statistics): all_touched no longer counts pixels
+ lying inside a hole
+
+_polygon_intersects_square skipped a hole whenever _ring_intersects_square
+returned True for it, but that helper is also True when the pixel square lies
+entirely inside the ring - exactly the case that must be excluded. The hole
+test now looks only at the hole's boundary line (vertex in square or edge
+crossing); with no boundary contact the pixel centre decides. Found in the
+Lake Urmia case study, where the lake is a hole in the union of the coastal
+counties.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FvhXYx8DqDTQLHNuj3FDfR
+---
+ plugins/zonal_statistics.py                   | 56 +++++++++++++------
+ tests/test_zonal_all_touched_hole_interior.py | 53 ++++++++++++++++++
+ 2 files changed, 91 insertions(+), 18 deletions(-)
+ create mode 100644 tests/test_zonal_all_touched_hole_interior.py
+
+diff --git a/plugins/zonal_statistics.py b/plugins/zonal_statistics.py
+index b79680a..e413e90 100644
+--- a/plugins/zonal_statistics.py
++++ b/plugins/zonal_statistics.py
+@@ -461,31 +461,22 @@ def _segments_intersect(
+     return False
+ 
+ 
+-def _ring_intersects_square(
+-    ring: list[Any],
++def _ring_boundary_touches_square(
++    points: list[tuple[float, float]],
+     minx: float,
+     miny: float,
+     maxx: float,
+     maxy: float,
+ ) -> bool:
+     """
+-    True if a closed ring (list of [x, y]-like positions) touches or
+-    overlaps the axis-aligned square [minx, maxx] x [miny, maxy].
++    True if the ring's boundary line itself (a vertex, or an edge) touches
++    or crosses the axis-aligned square [minx, maxx] x [miny, maxy].
+     """
+-    if not ring:
+-        return False
+-
+-    points = [(float(p[0]), float(p[1])) for p in ring]
+-
+     for x, y in points:
+         if minx - EPSILON_GEOM <= x <= maxx + EPSILON_GEOM and miny - EPSILON_GEOM <= y <= maxy + EPSILON_GEOM:
+             return True
+ 
+     corners = [(minx, miny), (maxx, miny), (maxx, maxy), (minx, maxy)]
+-    for corner in corners:
+-        if _point_in_ring(corner[0], corner[1], points):
+-            return True
+-
+     square_edges = [(corners[i], corners[(i + 1) % 4]) for i in range(4)]
+     n = len(points)
+     for i in range(n):
+@@ -498,6 +489,31 @@ def _ring_intersects_square(
+     return False
+ 
+ 
++def _ring_intersects_square(
++    ring: list[Any],
++    minx: float,
++    miny: float,
++    maxx: float,
++    maxy: float,
++) -> bool:
++    """
++    True if a closed ring (list of [x, y]-like positions) touches or
++    overlaps the axis-aligned square [minx, maxx] x [miny, maxy]: the ring's
++    boundary touches the square, or the square lies inside the ring.
++    """
++    if not ring:
++        return False
++
++    points = [(float(p[0]), float(p[1])) for p in ring]
++
++    if _ring_boundary_touches_square(points, minx, miny, maxx, maxy):
++        return True
++
++    # No boundary contact: the square is either entirely inside or entirely
++    # outside the ring, and one corner decides which.
++    return _point_in_ring(minx, miny, points)
++
++
+ def _polygon_intersects_square(
+     polygon_coords: list[Any],
+     minx: float,
+@@ -520,12 +536,16 @@ def _polygon_intersects_square(
+     center_y = (miny + maxy) / 2.0
+ 
+     for hole in polygon_coords[1:]:
+-        if _ring_intersects_square(hole, minx, miny, maxx, maxy):
+-            # The square straddles the hole boundary, so part of it is
+-            # still inside the polygon (outside the hole).
++        if not hole:
++            continue
++        hole_points = [(float(p[0]), float(p[1])) for p in hole]
++        if _ring_boundary_touches_square(hole_points, minx, miny, maxx, maxy):
++            # The square straddles (or touches) the hole boundary, so part of
++            # it is still inside the polygon (outside the hole).
+             continue
+-        if _point_in_ring(center_x, center_y, hole):
+-            # The square lies entirely inside this hole.
++        if _point_in_ring(center_x, center_y, hole_points):
++            # No contact with the hole boundary and the centre is inside the
++            # hole: the square lies entirely inside this hole.
+             return False
+ 
+     return True
+diff --git a/tests/test_zonal_all_touched_hole_interior.py b/tests/test_zonal_all_touched_hole_interior.py
+new file mode 100644
+index 0000000..38d1199
+--- /dev/null
++++ b/tests/test_zonal_all_touched_hole_interior.py
+@@ -0,0 +1,53 @@
++"""
++Regression test: zonal_statistics(all_touched=True) counted pixels lying
++entirely inside a polygon's hole.
++
++_polygon_intersects_square skipped a hole whenever _ring_intersects_square
++(hole, pixel) was True - but that function is also True when the pixel lies
++*inside* the ring (a corner-in-ring test), which is exactly the case where the
++pixel must be excluded. Found in the Lake Urmia case study, where the zones
++are the coastal counties around the lake and the lake itself is a hole in
++their union.
++
++Run:
++    pytest tests/test_zonal_all_touched_hole_interior.py -v
++"""
++
++from __future__ import annotations
++
++from plugins.zonal_statistics import calculate_zonal_statistics
++
++# 10 x 10 raster of ones, 1 m pixels, covering x 0..10, y 0..10
++RASTER = {"data": [[1.0] * 10 for _ in range(10)], "metadata": {"transform": [1, 0, 0, 0, -1, 10]}}
++
++# outer 0..10 square with a hole 2.5..7.5: the hole boundary crosses pixel
++# columns/rows 2 and 7; the 4 x 4 pixels 3..6 lie entirely inside the hole.
++HOLED = {
++    "type": "Feature",
++    "properties": {},
++    "geometry": {
++        "type": "Polygon",
++        "coordinates": [
++            [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]],
++            [[2.5, 2.5], [7.5, 2.5], [7.5, 7.5], [2.5, 7.5], [2.5, 2.5]],
++        ],
++    },
++}
++
++
++def _count(all_touched: bool) -> int:
++    out = calculate_zonal_statistics(RASTER, zones=HOLED, stats=["count"], all_touched=all_touched,
++                                     engine="python")
++    return out.features[0]["properties"]["zonal_count"]
++
++
++def test_all_touched_excludes_pixels_entirely_inside_hole():
++    # 100 pixels minus the 16 wholly inside the hole
++    assert _count(all_touched=True) == 84
++
++
++def test_center_rule_unchanged():
++    # pixel centres sit at .5, so rows/cols 2..7 have centres on or inside the
++    # hole boundary (2.5..7.5); the ray-casting rule assigns 5 x 5 of them to the
++    # hole. This path was already correct and must not change.
++    assert _count(all_touched=False) == 100 - 25
+-- 
+2.43.0
+

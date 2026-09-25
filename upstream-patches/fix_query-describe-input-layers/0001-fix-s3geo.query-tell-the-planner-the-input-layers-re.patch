@@ -1,0 +1,620 @@
+From 09de287a047f73c4627edc298b8ff0000b85eaa8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Sep 2026 14:50:32 +0330
+Subject: [PATCH] fix(s3geo.query): tell the planner the input layers; reject
+ plans that read missing layers
+
+s3geo.query(question, layers={...}) never told the LLM what the layers are:
+not their names, not raster vs vector, not a raster's bands, not a vector
+layer's fields (input_data_extent covers vector extents only and skips
+rasters). The model guessed entity refs and band numbers; the plan passed
+generation-time validation and failed later in DagExecutor with
+"Reference '$inputs.<guess>' could not be resolved" - after planning,
+where the repair loop cannot help.
+
+- orchestrator/planning/input_layers.py: describe_input_layers() measures
+  each layer (raster: bands + band_names from metadata, size, pixel size,
+  CRS, dtype, nodata; vector: feature count, geometry types, fields, CRS),
+  render_input_layer_facts() states them in the system prompt,
+  unknown_input_refs() flags operation inputs that are neither an input
+  layer nor an earlier output, and raster/vector role mismatches.
+- LLMQuerySpecGenerator.generate(input_layers=...) renders the facts and
+  rejects such plans as LLMSpecGenerationError, so they are repaired.
+- s3geo.query() passes them. Found in the Lake Urmia case study.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FvhXYx8DqDTQLHNuj3FDfR
+---
+ orchestrator/planning/input_layers.py       | 288 ++++++++++++++++++++
+ orchestrator/planning/llm_spec_generator.py |  24 ++
+ s3geo/__init__.py                           |  13 +
+ tests/test_query_input_layer_facts.py       | 117 ++++++++
+ tests/test_spec_generation_repair.py        |  12 +-
+ 5 files changed, 449 insertions(+), 5 deletions(-)
+ create mode 100644 orchestrator/planning/input_layers.py
+ create mode 100644 tests/test_query_input_layer_facts.py
+
+diff --git a/orchestrator/planning/input_layers.py b/orchestrator/planning/input_layers.py
+new file mode 100644
+index 0000000..e5e0e1a
+--- /dev/null
++++ b/orchestrator/planning/input_layers.py
+@@ -0,0 +1,288 @@
++"""
++orchestrator.planning.input_layers
++
++Describe a query's own input layers to the planner, and check that a plan
++only reads layers that exist.
++
++Why this exists: s3geo.query(question, layers={...}) executes the plan
++against the named layers, but the LLM that writes the plan was never told
++their names, whether each one is a raster or a vector layer, how many bands
++a raster has (and what they are), or which attribute fields a vector layer
++carries. input_data_extent adds the combined extent of the *vector* layers
++only - raster layers are skipped entirely. So the model guessed: entity refs
++such as "sentinel2_image" or "districts_layer", band 4 for red in a 3-band
++stack, a zone_id_field that is not in the data. Every such plan passed
++generation-time validation and then failed inside DagExecutor with
++"Reference '$inputs.<guess>' could not be resolved" - after planning, where
++the repair loop can no longer help.
++
++describe_input_layers() measures the facts from the layer values
++themselves (nothing is inferred from the question), render_input_layer_facts()
++states them in the system prompt, and unknown_input_refs() lets the
++generator reject - and repair - a plan that reads a layer that isn't there.
++"""
++
++from __future__ import annotations
++
++from collections.abc import Mapping
++from dataclasses import dataclass, field
++from typing import Any
++
++# Keep the prompt small for layers with many fields/bands.
++MAX_FIELDS = 40
++MAX_BANDS = 32
++
++
++@dataclass(frozen=True)
++class InputLayer:
++    name: str
++    kind: str  # "raster" | "vector" | "other"
++    crs: str | None = None
++    # raster
++    bands: int | None = None
++    height: int | None = None
++    width: int | None = None
++    pixel_size: tuple[float, float] | None = None
++    band_names: tuple[str, ...] = ()
++    dtype: str | None = None
++    nodata: Any = None
++    # vector
++    feature_count: int | None = None
++    geometry_types: tuple[str, ...] = ()
++    fields: tuple[tuple[str, str], ...] = ()  # (name, python type of first non-null value)
++    notes: tuple[str, ...] = field(default_factory=tuple)
++
++
++def _raster_parts(layer: Any) -> tuple[Any, Mapping[str, Any]] | None:
++    """(data, metadata) of a raster-shaped layer value, else None."""
++    if isinstance(layer, Mapping):
++        if "data" in layer or "array" in layer:
++            data = layer.get("data") if "data" in layer else layer.get("array")
++            meta = layer.get("metadata") or {}
++            if isinstance(meta, Mapping):
++                return data, meta
++        return None
++    data = getattr(layer, "data", None)
++    meta = getattr(layer, "metadata", None)
++    if data is not None and isinstance(meta, Mapping) and not hasattr(layer, "features"):
++        return data, meta
++    return None
++
++
++def _shape(data: Any) -> tuple[int, int, int] | None:
++    shape = getattr(data, "shape", None)
++    if shape is not None:
++        if len(shape) == 2:
++            return 1, int(shape[0]), int(shape[1])
++        if len(shape) == 3:
++            return int(shape[0]), int(shape[1]), int(shape[2])
++        return None
++    if isinstance(data, list) and data:
++        if isinstance(data[0], list) and data[0] and isinstance(data[0][0], list):
++            return len(data), len(data[0]), len(data[0][0])
++        if isinstance(data[0], list):
++            return 1, len(data), len(data[0])
++    return None
++
++
++def _band_names(meta: Mapping[str, Any], bands: int) -> tuple[str, ...]:
++    for key in ("band_names", "band_descriptions", "descriptions", "bands"):
++        value = meta.get(key)
++        if isinstance(value, (list, tuple)) and len(value) == bands and all(
++            isinstance(v, (str, int, float)) for v in value
++        ):
++            return tuple(str(v) for v in value)
++    return ()
++
++
++def _pixel_size(meta: Mapping[str, Any]) -> tuple[float, float] | None:
++    transform = meta.get("transform", meta.get("affine_transform"))
++    try:
++        if isinstance(transform, Mapping):
++            a, e = float(transform["a"]), float(transform["e"])
++        elif transform is not None:
++            values = list(transform)
++            a, e = float(values[0]), float(values[4])
++        else:
++            return None
++    except Exception:
++        return None
++    return abs(a), abs(e)
++
++
++def _crs_text(value: Any) -> str | None:
++    if value is None:
++        return None
++    try:
++        authority = value.to_authority()
++        if authority:
++            return f"{authority[0]}:{authority[1]}"
++    except Exception:
++        pass
++    return str(value)
++
++
++def _vector_features(layer: Any) -> tuple[list[Any], str | None] | None:
++    """(features, crs) of a vector layer value (GeoDataFrame or GeoJSON), else None."""
++    if hasattr(layer, "to_json") and hasattr(layer, "geometry"):
++        import json
++
++        crs = _crs_text(getattr(layer, "crs", None))
++        return json.loads(layer.to_json(default=str)).get("features", []), crs
++    if isinstance(layer, Mapping):
++        gtype = layer.get("type")
++        crs = None
++        crs_member = layer.get("crs")
++        if isinstance(crs_member, Mapping):
++            crs = (crs_member.get("properties") or {}).get("name")
++        if gtype == "FeatureCollection":
++            return list(layer.get("features") or []), crs
++        if gtype == "Feature":
++            return [layer], crs
++    if hasattr(layer, "features") and isinstance(getattr(layer, "features"), list):
++        meta = getattr(layer, "metadata", None) or {}
++        return list(layer.features), meta.get("crs") if isinstance(meta, Mapping) else None
++    return None
++
++
++def describe_input_layers(layers: Mapping[str, Any] | None) -> tuple[InputLayer, ...]:
++    """Facts about every named input layer, measured from the values themselves."""
++    if not layers:
++        return ()
++    out: list[InputLayer] = []
++    for name, layer in layers.items():
++        raster = _raster_parts(layer)
++        if raster is not None:
++            data, meta = raster
++            shape = _shape(data)
++            if shape is not None:
++                bands, height, width = shape
++                dtype = getattr(getattr(data, "dtype", None), "name", None)
++                out.append(
++                    InputLayer(
++                        name=str(name),
++                        kind="raster",
++                        crs=_crs_text(meta.get("crs")),
++                        bands=bands,
++                        height=height,
++                        width=width,
++                        pixel_size=_pixel_size(meta),
++                        band_names=_band_names(meta, bands),
++                        dtype=dtype,
++                        nodata=meta.get("nodata"),
++                    )
++                )
++                continue
++        vector = _vector_features(layer)
++        if vector is not None:
++            features, crs = vector
++            gtypes: list[str] = []
++            fields: dict[str, str] = {}
++            for feature in features:
++                if not isinstance(feature, Mapping):
++                    continue
++                geometry = feature.get("geometry")
++                if isinstance(geometry, Mapping) and geometry.get("type") not in gtypes:
++                    gtypes.append(str(geometry.get("type")))
++                for key, value in (feature.get("properties") or {}).items():
++                    if key not in fields or (fields[key] == "null" and value is not None):
++                        fields[key] = "null" if value is None else type(value).__name__
++            out.append(
++                InputLayer(
++                    name=str(name),
++                    kind="vector",
++                    crs=crs,
++                    feature_count=len(features),
++                    geometry_types=tuple(gtypes),
++                    fields=tuple(list(fields.items())[:MAX_FIELDS]),
++                    notes=(f"{len(fields) - MAX_FIELDS} more fields not listed",) if len(fields) > MAX_FIELDS else (),
++                )
++            )
++            continue
++        out.append(InputLayer(name=str(name), kind="other"))
++    return tuple(out)
++
++
++def render_input_layer_facts(layers: tuple[InputLayer, ...]) -> str:
++    """The system-prompt section naming the query's input layers."""
++    lines = [
++        "Input layers available to this query (measured from the data passed in - "
++        "these are the ONLY layer names that exist):",
++    ]
++    for layer in layers:
++        if layer.kind == "raster":
++            desc = f'- "{layer.name}": raster, {layer.bands} band(s), {layer.height} x {layer.width} pixels'
++            if layer.pixel_size:
++                desc += f", pixel size {layer.pixel_size[0]:g} x {layer.pixel_size[1]:g}"
++            if layer.crs:
++                desc += f", CRS {layer.crs}"
++            if layer.dtype:
++                desc += f", dtype {layer.dtype}"
++            desc += f", nodata {layer.nodata!r}" if layer.nodata is not None else ", nodata = NaN/None"
++            if layer.band_names:
++                names = ", ".join(f"b{i + 1} = {n}" for i, n in enumerate(layer.band_names[:MAX_BANDS]))
++                desc += f". Bands: {names}"
++            lines.append(desc + ".")
++        elif layer.kind == "vector":
++            desc = f'- "{layer.name}": vector, {layer.feature_count} feature(s)'
++            if layer.geometry_types:
++                desc += f" ({', '.join(layer.geometry_types)})"
++            if layer.crs:
++                desc += f", CRS {layer.crs}"
++            if layer.fields:
++                desc += ". Fields: " + ", ".join(f"{k} ({t})" for k, t in layer.fields)
++            for note in layer.notes:
++                desc += f"; {note}"
++            lines.append(desc + ".")
++        else:
++            lines.append(f'- "{layer.name}": (not a raster or vector layer).')
++    lines.append(
++        "Use these names exactly as entity refs and operation inputs; for band_math "
++        "b1, b2, ... are the raster's bands in the order listed. Do not invent layer "
++        "names or fields that are not listed here."
++    )
++    return "\n".join(lines)
++
++
++def unknown_input_refs(spec: Any, layers: tuple[InputLayer, ...]) -> list[str]:
++    """
++    Messages for operation inputs that are neither an input layer nor the
++    output of an earlier operation (empty list = plan reads only real data).
++    """
++    known = {layer.name for layer in layers}
++    kinds = {layer.name: layer.kind for layer in layers}
++    produced: set[str] = set()
++    problems: list[str] = []
++    for index, op in enumerate(getattr(spec, "operations", []) or []):
++        inputs = getattr(op, "inputs", {}) or {}
++        for role, ref in inputs.items():
++            refs = ref if isinstance(ref, list) else [ref]
++            for item in refs:
++                if not isinstance(item, str):
++                    continue
++                key = item
++                for prefix in ("$inputs.", "$input.", "$entity.", "$entities."):
++                    if key.startswith(prefix):
++                        key = key[len(prefix):]
++                if key in produced:
++                    continue
++                if key not in known:
++                    problems.append(
++                        f"operations[{index}] ({getattr(op, 'op', '?')}) input {role!r} reads {item!r}, "
++                        f"which is neither an input layer ({', '.join(sorted(known))}) nor the output "
++                        "of an earlier operation."
++                    )
++                elif role == "raster" and kinds.get(key) == "vector":
++                    problems.append(
++                        f"operations[{index}] ({getattr(op, 'op', '?')}) input 'raster' reads {item!r}, "
++                        "which is a vector layer."
++                    )
++                elif role in {"zones", "features", "vector"} and kinds.get(key) == "raster":
++                    problems.append(
++                        f"operations[{index}] ({getattr(op, 'op', '?')}) input {role!r} reads {item!r}, "
++                        "which is a raster layer."
++                    )
++        output = getattr(op, "output", None)
++        if isinstance(output, str):
++            produced.add(output)
++    return problems
+diff --git a/orchestrator/planning/llm_spec_generator.py b/orchestrator/planning/llm_spec_generator.py
+index 6eb27c3..6acb4c0 100644
+--- a/orchestrator/planning/llm_spec_generator.py
++++ b/orchestrator/planning/llm_spec_generator.py
+@@ -20,6 +20,11 @@ from orchestrator.planning.input_data_extent import (
+     InputDataExtent,
+     render_input_data_facts,
+ )
++from orchestrator.planning.input_layers import (
++    InputLayer,
++    render_input_layer_facts,
++    unknown_input_refs,
++)
+ from orchestrator.planning.op_catalog import (
+     get_op,
+     is_supported,
+@@ -1368,6 +1373,7 @@ def build_llm_messages(
+     context: dict[str, Any] | None = None,
+     system_hints: str | None = None,
+     input_data_extent: InputDataExtent | None = None,
++    input_layers: tuple[InputLayer, ...] | None = None,
+ ) -> list[dict[str, str]]:
+     system = _domain_guidance() + "\n" + _schema_hint()
+ 
+@@ -1376,6 +1382,9 @@ def build_llm_messages(
+ 
+     # Before system_hints, so a caller's own hints still come last and can
+     # override a computed fact they know better about.
++    if input_layers:
++        system += "\n" + render_input_layer_facts(input_layers) + "\n"
++
+     if input_data_extent is not None:
+         system += "\n" + render_input_data_facts(input_data_extent) + "\n"
+ 
+@@ -2856,8 +2865,16 @@ class LLMQuerySpecGenerator:
+         context: dict[str, Any] | None = None,
+         system_hints: str | None = None,
+         input_data_extent: InputDataExtent | None = None,
++        input_layers: tuple[InputLayer, ...] | None = None,
+     ) -> QuerySpec:
+         """
++        input_layers:
++            The query's input layers as described by
++            orchestrator.planning.input_layers.describe_input_layers - their
++            names, kinds, bands and fields are stated in the system prompt,
++            and a plan whose operations read a layer that is not among them
++            (and is not an earlier operation's output) is rejected here, so
++            the repair loop can fix it before execution.
+         input_data_extent:
+             Facts computed from the query's own input layers (see
+             orchestrator.planning.input_data_extent.derive_input_data_extent)
+@@ -2883,6 +2900,7 @@ class LLMQuerySpecGenerator:
+             context=context,
+             system_hints=system_hints,
+             input_data_extent=input_data_extent,
++            input_layers=input_layers,
+         )
+ 
+         kwargs: dict[str, Any] = {
+@@ -2922,6 +2940,7 @@ class LLMQuerySpecGenerator:
+                     raw_query=raw_query,
+                     context=context,
+                     input_data_extent=input_data_extent,
++                    input_layers=input_layers,
+                 )
+             except LLMSpecGenerationError as exc:
+                 attempts.append(SpecGenerationAttempt(number, plan, text, str(exc)))
+@@ -2962,6 +2981,7 @@ def _validated_query_spec(
+     raw_query: str,
+     context: dict[str, Any] | None,
+     input_data_extent: InputDataExtent | None,
++    input_layers: tuple[InputLayer, ...] | None = None,
+ ) -> QuerySpec:
+     """Parsed LLM JSON -> normalized QuerySpec, or LLMSpecGenerationError."""
+     data = _pre_normalize_query_spec_json(data, context=context)
+@@ -2976,6 +2996,10 @@ def _validated_query_spec(
+     _validate_filter_points_in_polygon_usage(spec)
+     _validate_structured_param_shapes(spec)
+     _validate_max_distance_filter_composition(spec)
++    if input_layers:
++        problems = unknown_input_refs(spec, input_layers)
++        if problems:
++            raise LLMSpecGenerationError("; ".join(problems))
+     return spec
+ 
+ 
+diff --git a/s3geo/__init__.py b/s3geo/__init__.py
+index 972635f..72e7c4a 100644
+--- a/s3geo/__init__.py
++++ b/s3geo/__init__.py
+@@ -55,6 +55,7 @@ from orchestrator.planning.input_data_extent import (
+     InputDataExtent,
+     derive_input_data_extent,
+ )
++from orchestrator.planning.input_layers import InputLayer, describe_input_layers
+ from orchestrator.planning.llm_spec_generator import (
+     LLMQuerySpecGenerator,
+     LLMSpecGenerationError,
+@@ -71,6 +72,8 @@ __all__ = [
+     "S3GeoResult",
+     "S3GeoExecutionError",
+     "InputDataExtent",
++    "InputLayer",
++    "describe_input_layers",
+     "SpecGenerationAttempt",
+     # Planning pipeline classes `query()` wires up internally - re-exported
+     # so they are reachable as `s3geo.<Name>` without importing orchestrator.
+@@ -250,6 +253,14 @@ def query(
+     the plan's crs_transform steps don't depend on how the question is
+     worded. system_hints are rendered after them and can override them.
+ 
++    Layers: the planner is also told every layer's name and kind - for a
++    raster its band count (and band names from metadata "band_names"),
++    size, pixel size, CRS and nodata; for a vector layer its feature count,
++    geometry types and attribute fields (see
++    orchestrator.planning.input_layers). A plan that reads a layer name
++    that isn't in ``layers`` is rejected at generation time and repaired,
++    instead of failing later in execution.
++
+         max_repair_attempts:
+             How many times the LLM may be re-prompted after its plan fails
+             generation-time validation, with the rejected plan and the
+@@ -281,6 +292,7 @@ def query(
+     # From the original layers, not initial_inputs: a GeoDataFrame's .crs
+     # doesn't survive to_json().
+     input_data_extent = derive_input_data_extent(layers)
++    input_layers = describe_input_layers(layers)
+ 
+     client = OpenAICompatibleLLMClient()
+     generator = LLMQuerySpecGenerator(client, max_repair_attempts=max_repair_attempts)
+@@ -289,6 +301,7 @@ def query(
+         context=context or {},
+         system_hints=system_hints or "",
+         input_data_extent=input_data_extent,
++        input_layers=input_layers,
+     )
+ 
+     plan = DeterministicPlanner(PlannerConfig(strict_params=strict_params)).build(query_spec)
+diff --git a/tests/test_query_input_layer_facts.py b/tests/test_query_input_layer_facts.py
+new file mode 100644
+index 0000000..08d03ef
+--- /dev/null
++++ b/tests/test_query_input_layer_facts.py
+@@ -0,0 +1,117 @@
++"""
++Regression tests: s3geo.query() never told the planner what its input
++layers are.
++
++The LLM was given the question and (for vector layers only) the combined
++extent, but not the layer names, whether each is a raster or a vector
++layer, a raster's bands, or a vector layer's fields. It guessed entity refs
++("sentinel2_image", "districts") and the plan passed validation, then failed
++in DagExecutor with "Reference '$inputs.<guess>' could not be resolved" -
++after planning, where the repair loop cannot help. Found in the Lake Urmia
++case study (a 3-band reflectance raster + a sector polygon layer).
++
++Now the layers are described in the system prompt, and a plan that reads a
++layer that does not exist is rejected at generation time (and repaired).
++
++Run:
++    pytest tests/test_query_input_layer_facts.py -v
++"""
++
++from __future__ import annotations
++
++import json
++
++import geopandas as gpd
++import numpy as np
++import pytest
++from shapely.geometry import box
++
++import s3geo
++from orchestrator.planning.input_layers import describe_input_layers, render_input_layer_facts
++from orchestrator.planning.llm_spec_generator import LLMSpecGenerationError
++
++RASTER = {
++    "data": np.ones((3, 4, 5)).tolist(),
++    "metadata": {"transform": [20.0, 0.0, 500000.0, 0.0, -20.0, 4200000.0], "crs": "EPSG:32638",
++                 "band_names": ["green", "nir", "swir16"]},
++}
++ZONES = gpd.GeoDataFrame({"sector_id": [1, 2], "name": ["a", "b"]},
++                         geometry=[box(500000, 4199920, 500040, 4200000), box(500040, 4199920, 500100, 4200000)],
++                         crs="EPSG:32638")
++
++
++def _plan(raster_ref: str) -> dict:
++    return {
++        "raw_query": "mean green per sector",
++        "goal": "zonal",
++        "entities": [{"ref": raster_ref, "kind": "raster"}, {"ref": "sectors", "kind": "vector"}],
++        "operations": [
++            {"op": "zonal_statistics", "inputs": {"raster": raster_ref, "zones": "sectors"},
++             "params": {"stats": ["mean"], "zone_id_field": "sector_id"}, "output": "z"},
++        ],
++        "outputs": [{"kind": "json", "source": "z", "config": {}}],
++    }
++
++
++class _Recorder:
++    """LLM client double: returns the given responses in order, records the prompts."""
++
++    def __init__(self, *responses: dict) -> None:
++        self.responses = [json.dumps(r) for r in responses]
++        self.messages: list[list[dict]] = []
++
++    def complete(self, messages, **kwargs):
++        self.messages.append(messages)
++        return self.responses[min(len(self.messages), len(self.responses)) - 1]
++
++
++def test_describe_raster_and_vector_layers():
++    layers = describe_input_layers({"refl_2025": RASTER, "sectors": ZONES})
++    raster, vector = layers
++    assert raster.kind == "raster" and raster.bands == 3 and (raster.height, raster.width) == (4, 5)
++    assert raster.band_names == ("green", "nir", "swir16") and raster.crs == "EPSG:32638"
++    assert raster.pixel_size == (20.0, 20.0)
++    assert vector.kind == "vector" and vector.feature_count == 2 and vector.crs == "EPSG:32638"
++    assert dict(vector.fields) == {"sector_id": "int", "name": "str"}
++    text = render_input_layer_facts(layers)
++    assert '"refl_2025": raster, 3 band(s)' in text and "b2 = nir" in text
++    assert '"sectors": vector, 2 feature(s) (Polygon)' in text and "sector_id (int)" in text
++
++
++def test_describe_ndarray_raster():
++    (layer,) = describe_input_layers({"r": {"data": np.zeros((6, 7), dtype="uint8"), "metadata": {}}})
++    assert (layer.kind, layer.bands, layer.height, layer.width, layer.dtype) == ("raster", 1, 6, 7, "uint8")
++
++
++def test_prompt_names_the_layers(monkeypatch):
++    client = _Recorder(_plan("refl_2025"))
++    monkeypatch.setattr(s3geo, "OpenAICompatibleLLMClient", lambda *a, **k: client)
++    s3geo.query("mean green per sector", layers={"refl_2025": RASTER, "sectors": ZONES})
++    system = client.messages[0][0]["content"]
++    assert "Input layers available to this query" in system
++    assert '"refl_2025": raster' in system and '"sectors": vector' in system
++
++
++def test_unknown_layer_ref_is_repaired_before_execution(monkeypatch):
++    client = _Recorder(_plan("sentinel2_image"), _plan("refl_2025"))
++    monkeypatch.setattr(s3geo, "OpenAICompatibleLLMClient", lambda *a, **k: client)
++    result = s3geo.query("mean green per sector", layers={"refl_2025": RASTER, "sectors": ZONES})
++    assert result.attempt_count == 2 and result.repaired
++    assert "sentinel2_image" in result.generation_attempts[0].error
++    assert "neither an input layer" in result.generation_attempts[0].error
++    means = {f["properties"]["zone_id"]: f["properties"]["zonal_mean"] for f in result.output.features}
++    assert means == {1: 1.0, 2: 1.0}
++
++
++def test_unknown_layer_ref_without_repair_raises_at_generation(monkeypatch):
++    client = _Recorder(_plan("sentinel2_image"))
++    monkeypatch.setattr(s3geo, "OpenAICompatibleLLMClient", lambda *a, **k: client)
++    with pytest.raises(LLMSpecGenerationError, match="sentinel2_image"):
++        s3geo.query("q", layers={"refl_2025": RASTER, "sectors": ZONES}, max_repair_attempts=0)
++
++
++def test_raster_role_given_a_vector_layer_is_rejected(monkeypatch):
++    client = _Recorder(_plan("sectors"))
++    monkeypatch.setattr(s3geo, "OpenAICompatibleLLMClient", lambda *a, **k: client)
++    with pytest.raises(LLMSpecGenerationError, match="is a vector layer"):
++        s3geo.query("q", layers={"refl_2025": RASTER, "sectors": ZONES}, max_repair_attempts=0)
+diff --git a/tests/test_spec_generation_repair.py b/tests/test_spec_generation_repair.py
+index 3b6c62a..a8686a3 100644
+--- a/tests/test_spec_generation_repair.py
++++ b/tests/test_spec_generation_repair.py
+@@ -219,14 +219,16 @@ def test_query_max_repair_attempts_zero_disables_repair(monkeypatch):
+ 
+ 
+ def test_execution_failure_carries_the_plan(monkeypatch):
+-    # Resolves at generation (valid CRS) but the buffer input ref is a
+-    # layer that was never passed, so execution fails.
++    # Passes generation-time validation (real layer, valid params) but the
++    # buffer plugin rejects the engine value when it runs, so execution fails.
++    # (A missing layer ref used to be this test's trigger; it is now rejected
++    # at generation - see tests/test_query_input_layer_facts.py.)
+     plan = {
+         "goal": "buffer",
+-        "entities": [{"ref": "missing_layer", "kind": "vector"}],
++        "entities": [{"ref": "areas", "kind": "vector"}],
+         "operations": [
+-            {"op": "buffer", "inputs": {"vector": "missing_layer"},
+-             "params": {"distance": 100, "engine": "python"}, "output": "buffered"}
++            {"op": "buffer", "inputs": {"vector": "areas"},
++             "params": {"distance": 100, "engine": "no_such_engine"}, "output": "buffered"}
+         ],
+         "outputs": [{"kind": "vector_layer", "source": "buffered"}],
+     }
+-- 
+2.43.0
+

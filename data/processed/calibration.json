@@ -1,0 +1,42 @@
+{
+  "pooled_otsu_nir": 0.287,
+  "pooled_otsu_green": 0.378,
+  "per_year": {
+    "2018": {
+      "otsu_nir_over_mndwi_pos": 0.305,
+      "otsu_green_rest": 0.426
+    },
+    "2019": {
+      "otsu_nir_over_mndwi_pos": 0.269,
+      "otsu_green_rest": 0.353
+    },
+    "2020": {
+      "otsu_nir_over_mndwi_pos": 0.264,
+      "otsu_green_rest": 0.352
+    },
+    "2021": {
+      "otsu_nir_over_mndwi_pos": 0.291,
+      "otsu_green_rest": 0.385
+    },
+    "2022": {
+      "otsu_nir_over_mndwi_pos": 0.327,
+      "otsu_green_rest": 0.357
+    },
+    "2023": {
+      "otsu_nir_over_mndwi_pos": 0.387,
+      "otsu_green_rest": 0.401
+    },
+    "2024": {
+      "otsu_nir_over_mndwi_pos": 0.312,
+      "otsu_green_rest": 0.4
+    },
+    "2025": {
+      "otsu_nir_over_mndwi_pos": 0.4,
+      "otsu_green_rest": 0.369
+    }
+  },
+  "used": {
+    "NIR_WATER_MAX": 0.3,
+    "GREEN_SALT_MIN": 0.4
+  }
+}

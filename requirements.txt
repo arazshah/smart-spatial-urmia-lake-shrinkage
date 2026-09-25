@@ -1,0 +1,9 @@
+# s3geo with the five fixes found in this study (branches listed in UPSTREAM.md).
+# Until they are merged and released, install from the integration branch:
+smart-spatial-system @ git+https://github.com/arazshah/smart_spatial_system@urmia-case-study-integration
+geopandas>=1.0
+rasterio>=1.4
+numpy>=1.26
+scipy>=1.11
+requests>=2.31
+matplotlib>=3.8

@@ -1,0 +1,4 @@
+s3geo integration branch urmia-case-study-integration (6ff93e5), 2026-09-25
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2142 passed, 19 warnings in 73.86s (0:01:13)

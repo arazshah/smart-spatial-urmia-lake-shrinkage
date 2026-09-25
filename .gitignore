@@ -1,0 +1,12 @@
+data/raw/*.tif
+data/raw/geoBoundaries-*.geojson
+data/raw/meta.json
+data/processed/*.tif
+data/processed/*.geojson
+!data/processed/sectors.geojson
+!data/processed/water_bodies_2018.geojson
+!data/processed/water_bodies_2025.geojson
+*.log
+__pycache__/
+.ipynb_checkpoints/
+.env

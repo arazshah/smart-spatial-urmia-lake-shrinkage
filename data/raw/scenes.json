@@ -1,0 +1,1090 @@
+{
+  "2025": {
+    "dates": [
+      "2025-08-30",
+      "2025-08-20"
+    ],
+    "primary": [
+      {
+        "id": "S2A_38SMF_20250830_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2025-08-30T07:59:59.168000Z",
+        "eo:cloud_cover": 0.392149,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20250830_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2025-08-30T07:49:45.750000Z",
+        "eo:cloud_cover": 0.00635,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMG_20250830_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2025-08-30T07:59:44.813000Z",
+        "eo:cloud_cover": 0.13915,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNG_20250830_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2025-08-30T07:59:40.669000Z",
+        "eo:cloud_cover": 0.68281,
+        "s2:nodata_pixel_percentage": 24.253549,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMH_20250830_0_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2025-08-30T07:59:30.357000Z",
+        "eo:cloud_cover": 0.141277,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNH_20250830_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2025-08-30T07:59:26.280000Z",
+        "eo:cloud_cover": 0.45715,
+        "s2:nodata_pixel_percentage": 3.719968,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "secondary": [
+      {
+        "id": "S2A_38SMF_20250820_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2025-08-20T07:59:58.516000Z",
+        "eo:cloud_cover": 0.000654,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20250820_0_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2025-08-20T07:49:47.140000Z",
+        "eo:cloud_cover": 0.000975,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMG_20250820_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2025-08-20T07:59:44.172000Z",
+        "eo:cloud_cover": 0.011048,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNG_20250820_0_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2025-08-20T07:49:32.720000Z",
+        "eo:cloud_cover": 0.704264,
+        "s2:nodata_pixel_percentage": 4.841099,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMH_20250820_0_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2025-08-20T07:59:29.708000Z",
+        "eo:cloud_cover": 0.038374,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNH_20250820_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2025-08-20T07:59:25.644000Z",
+        "eo:cloud_cover": 0.673352,
+        "s2:nodata_pixel_percentage": 3.369833,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "pixels_filled_from_secondary": 296191,
+    "domain_valid_fraction": 0.9919
+  },
+  "2017": {
+    "dates": [
+      "2017-08-25",
+      "2017-09-01"
+    ],
+    "primary": [
+      {
+        "id": "S2B_38SNG_20170825_0_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2017-08-25T07:52:44.675000Z",
+        "eo:cloud_cover": 10.663674,
+        "s2:nodata_pixel_percentage": 24.470808,
+        "s2:processing_baseline": "00.01",
+        "earthsearch:boa_offset_applied": false,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20170825_0_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2017-08-25T07:52:44.675000Z",
+        "eo:cloud_cover": 0.066668,
+        "s2:nodata_pixel_percentage": 47.794962,
+        "s2:processing_baseline": "00.01",
+        "earthsearch:boa_offset_applied": false,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMH_20170825_0_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2017-08-25T07:52:44.675000Z",
+        "eo:cloud_cover": 0.805113,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "00.01",
+        "earthsearch:boa_offset_applied": false,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20170825_0_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2017-08-25T07:52:44.675000Z",
+        "eo:cloud_cover": 0.195398,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "00.01",
+        "earthsearch:boa_offset_applied": false,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMF_20170825_0_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2017-08-25T07:52:44.675000Z",
+        "eo:cloud_cover": 0.08626,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "00.01",
+        "earthsearch:boa_offset_applied": false,
+        "dn_offset": 0.0
+      }
+    ],
+    "secondary": [
+      {
+        "id": "S2B_38SNG_20170901_0_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2017-09-01T07:43:08.572000Z",
+        "eo:cloud_cover": 9.125772,
+        "s2:nodata_pixel_percentage": 4.521979,
+        "s2:processing_baseline": "00.01",
+        "earthsearch:boa_offset_applied": false,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20170901_0_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2017-09-01T07:43:08.572000Z",
+        "eo:cloud_cover": 0.083596,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "00.01",
+        "earthsearch:boa_offset_applied": false,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20170901_0_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2017-09-01T07:43:08.572000Z",
+        "eo:cloud_cover": 0.037151,
+        "s2:nodata_pixel_percentage": 93.480515,
+        "s2:processing_baseline": "00.01",
+        "earthsearch:boa_offset_applied": false,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMF_20170901_0_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2017-09-01T07:43:08.572000Z",
+        "eo:cloud_cover": 0.541098,
+        "s2:nodata_pixel_percentage": 73.336387,
+        "s2:processing_baseline": "00.01",
+        "earthsearch:boa_offset_applied": false,
+        "dn_offset": 0.0
+      }
+    ],
+    "pixels_filled_from_secondary": 249010,
+    "domain_valid_fraction": 0.598
+  },
+  "2018": {
+    "dates": [
+      "2018-08-30",
+      "2018-08-22"
+    ],
+    "primary": [
+      {
+        "id": "S2B_38SMF_20180830_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2018-08-30T07:59:35.260000Z",
+        "eo:cloud_cover": 0.021344,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20180830_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2018-08-30T07:59:31.399000Z",
+        "eo:cloud_cover": 0.000315,
+        "s2:nodata_pixel_percentage": 46.279266,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20180830_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2018-08-30T07:59:20.929000Z",
+        "eo:cloud_cover": 0.002094,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNG_20180830_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2018-08-30T07:59:16.770000Z",
+        "eo:cloud_cover": 0.064176,
+        "s2:nodata_pixel_percentage": 22.710177,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMH_20180830_1_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2018-08-30T07:59:06.447000Z",
+        "eo:cloud_cover": 0.005584,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNH_20180830_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2018-08-30T07:59:02.413000Z",
+        "eo:cloud_cover": 0.039794,
+        "s2:nodata_pixel_percentage": 2.984705,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "secondary": [
+      {
+        "id": "S2A_38SMF_20180822_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2018-08-22T07:49:47.294000Z",
+        "eo:cloud_cover": 0.088826,
+        "s2:nodata_pixel_percentage": 73.438919,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNF_20180822_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2018-08-22T07:49:43.673000Z",
+        "eo:cloud_cover": 0.041811,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMG_20180822_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2018-08-22T07:49:35.368000Z",
+        "eo:cloud_cover": 0.02262,
+        "s2:nodata_pixel_percentage": 93.604934,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNG_20180822_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2018-08-22T07:49:29.251000Z",
+        "eo:cloud_cover": 0.157565,
+        "s2:nodata_pixel_percentage": 4.643492,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNH_20180822_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2018-08-22T07:49:14.609000Z",
+        "eo:cloud_cover": 0.044904,
+        "s2:nodata_pixel_percentage": 23.762271,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "pixels_filled_from_secondary": 123308,
+    "domain_valid_fraction": 0.9993
+  },
+  "2019": {
+    "dates": [
+      "2019-09-19",
+      "2019-09-16"
+    ],
+    "primary": [
+      {
+        "id": "S2A_38SMF_20190919_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2019-09-19T07:59:44.449000Z",
+        "eo:cloud_cover": 0.01788,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNF_20190919_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2019-09-19T07:59:40.592000Z",
+        "eo:cloud_cover": 0.011586,
+        "s2:nodata_pixel_percentage": 47.023681,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMG_20190919_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2019-09-19T07:59:30.089000Z",
+        "eo:cloud_cover": 0.006878,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNG_20190919_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2019-09-19T07:59:25.936000Z",
+        "eo:cloud_cover": 0.832478,
+        "s2:nodata_pixel_percentage": 23.705642,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMH_20190919_1_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2019-09-19T07:59:15.636000Z",
+        "eo:cloud_cover": 0.019947,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNH_20190919_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2019-09-19T07:59:11.570000Z",
+        "eo:cloud_cover": 0.118198,
+        "s2:nodata_pixel_percentage": 3.410447,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "secondary": [
+      {
+        "id": "S2A_38SMF_20190916_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2019-09-16T07:49:47.723000Z",
+        "eo:cloud_cover": 0.014713,
+        "s2:nodata_pixel_percentage": 74.315774,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNF_20190916_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2019-09-16T07:49:44.052000Z",
+        "eo:cloud_cover": 0.004456,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMG_20190916_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2019-09-16T07:49:35.910000Z",
+        "eo:cloud_cover": 0.454042,
+        "s2:nodata_pixel_percentage": 94.216967,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNG_20190916_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2019-09-16T07:49:29.625000Z",
+        "eo:cloud_cover": 0.168566,
+        "s2:nodata_pixel_percentage": 5.182272,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNH_20190916_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2019-09-16T07:49:14.987000Z",
+        "eo:cloud_cover": 0.046707,
+        "s2:nodata_pixel_percentage": 24.67452,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "pixels_filled_from_secondary": 328210,
+    "domain_valid_fraction": 0.9977
+  },
+  "2020": {
+    "dates": [
+      "2020-09-08",
+      "2020-09-05"
+    ],
+    "primary": [
+      {
+        "id": "S2B_38SMF_20200908_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2020-09-08T07:59:47.283000Z",
+        "eo:cloud_cover": 0.000584,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20200908_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2020-09-08T07:59:43.433000Z",
+        "eo:cloud_cover": 0.010016,
+        "s2:nodata_pixel_percentage": 47.429538,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20200908_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2020-09-08T07:59:32.922000Z",
+        "eo:cloud_cover": 0.004718,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNG_20200908_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2020-09-08T07:59:28.778000Z",
+        "eo:cloud_cover": 0.5237,
+        "s2:nodata_pixel_percentage": 24.09014,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMH_20200908_1_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2020-09-08T07:59:18.467000Z",
+        "eo:cloud_cover": 0.00989,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNH_20200908_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2020-09-08T07:59:14.405000Z",
+        "eo:cloud_cover": 0.296526,
+        "s2:nodata_pixel_percentage": 3.623342,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "secondary": [
+      {
+        "id": "S2B_38SMF_20200905_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2020-09-05T07:49:51.375000Z",
+        "eo:cloud_cover": 0.001863,
+        "s2:nodata_pixel_percentage": 74.170399,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20200905_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2020-09-05T07:49:47.725000Z",
+        "eo:cloud_cover": 0.000415,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20200905_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2020-09-05T07:49:39.549000Z",
+        "eo:cloud_cover": 0.000113,
+        "s2:nodata_pixel_percentage": 94.123453,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNG_20200905_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2020-09-05T07:49:33.302000Z",
+        "eo:cloud_cover": 0.107046,
+        "s2:nodata_pixel_percentage": 5.104419,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNH_20200905_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2020-09-05T07:49:18.660000Z",
+        "eo:cloud_cover": 0.201193,
+        "s2:nodata_pixel_percentage": 24.506781,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "pixels_filled_from_secondary": 266667,
+    "domain_valid_fraction": 0.9987
+  },
+  "2021": {
+    "dates": [
+      "2021-08-29",
+      "2021-08-31"
+    ],
+    "primary": [
+      {
+        "id": "S2A_38SMF_20210829_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2021-08-29T07:59:46.242000Z",
+        "eo:cloud_cover": 0.095395,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNF_20210829_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2021-08-29T07:59:42.385000Z",
+        "eo:cloud_cover": 0.001827,
+        "s2:nodata_pixel_percentage": 47.321889,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMG_20210829_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2021-08-29T07:59:31.888000Z",
+        "eo:cloud_cover": 0.204877,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNG_20210829_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2021-08-29T07:59:27.742000Z",
+        "eo:cloud_cover": 0.229791,
+        "s2:nodata_pixel_percentage": 23.945196,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMH_20210829_1_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2021-08-29T07:59:17.432000Z",
+        "eo:cloud_cover": 0.035308,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNH_20210829_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2021-08-29T07:59:13.361000Z",
+        "eo:cloud_cover": 0.037399,
+        "s2:nodata_pixel_percentage": 3.567848,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "secondary": [
+      {
+        "id": "S2B_38SMF_20210831_1_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2021-08-31T07:49:45.549000Z",
+        "eo:cloud_cover": 0.003391,
+        "s2:nodata_pixel_percentage": 74.561214,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20210831_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2021-08-31T07:49:41.874000Z",
+        "eo:cloud_cover": 0.000375,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20210831_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2021-08-31T07:49:33.765000Z",
+        "eo:cloud_cover": 0.000592,
+        "s2:nodata_pixel_percentage": 94.395721,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNG_20210831_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2021-08-31T07:49:27.445000Z",
+        "eo:cloud_cover": 0.164573,
+        "s2:nodata_pixel_percentage": 5.351253,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNH_20210831_1_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2021-08-31T07:49:12.801000Z",
+        "eo:cloud_cover": 0.031931,
+        "s2:nodata_pixel_percentage": 24.865249,
+        "s2:processing_baseline": "05.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "pixels_filled_from_secondary": 176552,
+    "domain_valid_fraction": 0.9977
+  },
+  "2022": {
+    "dates": [
+      "2022-09-28",
+      "2022-09-30"
+    ],
+    "primary": [
+      {
+        "id": "S2B_38SMF_20220928_0_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2022-09-28T07:59:44.670000Z",
+        "eo:cloud_cover": 0.000236,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20220928_0_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2022-09-28T07:59:40.818000Z",
+        "eo:cloud_cover": 0.0007,
+        "s2:nodata_pixel_percentage": 47.844478,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20220928_0_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2022-09-28T07:59:30.307000Z",
+        "eo:cloud_cover": 0.029774,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNG_20220928_0_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2022-09-28T07:59:26.168000Z",
+        "eo:cloud_cover": 0.211808,
+        "s2:nodata_pixel_percentage": 24.528894,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMH_20220928_0_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2022-09-28T07:59:15.854000Z",
+        "eo:cloud_cover": 0.043716,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNH_20220928_0_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2022-09-28T07:59:11.783000Z",
+        "eo:cloud_cover": 0.09729,
+        "s2:nodata_pixel_percentage": 3.857688,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "secondary": [
+      {
+        "id": "S2A_38SMF_20220930_0_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2022-09-30T07:49:55.748000Z",
+        "eo:cloud_cover": 0.00463,
+        "s2:nodata_pixel_percentage": 73.412955,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNF_20220930_0_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2022-09-30T07:49:52.126000Z",
+        "eo:cloud_cover": 0.00075,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMG_20220930_0_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2022-09-30T07:49:43.815000Z",
+        "eo:cloud_cover": 0.014845,
+        "s2:nodata_pixel_percentage": 93.585557,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNG_20220930_0_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2022-09-30T07:49:37.705000Z",
+        "eo:cloud_cover": 0.147815,
+        "s2:nodata_pixel_percentage": 4.625048,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNH_20220930_0_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2022-09-30T07:49:23.065000Z",
+        "eo:cloud_cover": 0.118526,
+        "s2:nodata_pixel_percentage": 23.748633,
+        "s2:processing_baseline": "04.00",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "pixels_filled_from_secondary": 193484,
+    "domain_valid_fraction": 0.9972
+  },
+  "2023": {
+    "dates": [
+      "2023-08-24",
+      "2023-08-21"
+    ],
+    "primary": [
+      {
+        "id": "S2B_38SMF_20230824_0_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2023-08-24T07:59:48.732000Z",
+        "eo:cloud_cover": 0.01858,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20230824_1_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2023-08-24T07:59:44.934000Z",
+        "eo:cloud_cover": 0.000761,
+        "s2:nodata_pixel_percentage": 48.151171,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20230824_1_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2023-08-24T07:59:33.044000Z",
+        "eo:cloud_cover": 0.027353,
+        "s2:nodata_pixel_percentage": 16.668683,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNG_20230824_1_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2023-08-24T07:59:30.173000Z",
+        "eo:cloud_cover": 1.363856,
+        "s2:nodata_pixel_percentage": 25.053945,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMH_20230824_0_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2023-08-24T07:59:19.914000Z",
+        "eo:cloud_cover": 0.028348,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNH_20230824_0_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2023-08-24T07:59:15.840000Z",
+        "eo:cloud_cover": 0.122582,
+        "s2:nodata_pixel_percentage": 3.874125,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "secondary": [
+      {
+        "id": "S2B_38SMF_20230821_0_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2023-08-21T07:49:53.275000Z",
+        "eo:cloud_cover": 0.004312,
+        "s2:nodata_pixel_percentage": 73.533452,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20230821_0_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2023-08-21T07:49:49.656000Z",
+        "eo:cloud_cover": 0.020909,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20230821_0_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2023-08-21T07:49:41.330000Z",
+        "eo:cloud_cover": 0.022667,
+        "s2:nodata_pixel_percentage": 93.661934,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNG_20230821_0_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2023-08-21T07:49:35.227000Z",
+        "eo:cloud_cover": 0.650683,
+        "s2:nodata_pixel_percentage": 4.685187,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNH_20230821_0_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2023-08-21T07:49:20.592000Z",
+        "eo:cloud_cover": 0.069783,
+        "s2:nodata_pixel_percentage": 23.879778,
+        "s2:processing_baseline": "05.09",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "pixels_filled_from_secondary": 356191,
+    "domain_valid_fraction": 0.9898
+  },
+  "2024": {
+    "dates": [
+      "2024-09-02",
+      "2024-09-04"
+    ],
+    "primary": [
+      {
+        "id": "S2A_38SMF_20240902_0_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2024-09-02T07:59:44.409000Z",
+        "eo:cloud_cover": 0.000126,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNF_20240902_0_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2024-09-02T07:59:40.551000Z",
+        "eo:cloud_cover": 0.005168,
+        "s2:nodata_pixel_percentage": 47.353563,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMG_20240902_0_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2024-09-02T07:59:30.050000Z",
+        "eo:cloud_cover": 0.02279,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNG_20240902_0_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2024-09-02T07:59:25.905000Z",
+        "eo:cloud_cover": 0.248027,
+        "s2:nodata_pixel_percentage": 23.982844,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SMH_20240902_0_L2A",
+        "tile": "MGRS-38SMH",
+        "datetime": "2024-09-02T07:59:15.597000Z",
+        "eo:cloud_cover": 0.011974,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2A_38SNH_20240902_0_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2024-09-02T07:59:11.525000Z",
+        "eo:cloud_cover": 0.070276,
+        "s2:nodata_pixel_percentage": 3.589026,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "secondary": [
+      {
+        "id": "S2B_38SMF_20240904_0_L2A",
+        "tile": "MGRS-38SMF",
+        "datetime": "2024-09-04T07:49:51.180000Z",
+        "eo:cloud_cover": 0.007122,
+        "s2:nodata_pixel_percentage": 72.934067,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNF_20240904_0_L2A",
+        "tile": "MGRS-38SNF",
+        "datetime": "2024-09-04T07:49:47.586000Z",
+        "eo:cloud_cover": 0.000597,
+        "s2:nodata_pixel_percentage": 0,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SMG_20240904_0_L2A",
+        "tile": "MGRS-38SMG",
+        "datetime": "2024-09-04T07:49:39.229000Z",
+        "eo:cloud_cover": 0.019572,
+        "s2:nodata_pixel_percentage": 93.422514,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNG_20240904_0_L2A",
+        "tile": "MGRS-38SNG",
+        "datetime": "2024-09-04T07:49:33.165000Z",
+        "eo:cloud_cover": 0.313394,
+        "s2:nodata_pixel_percentage": 4.513519,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      },
+      {
+        "id": "S2B_38SNH_20240904_0_L2A",
+        "tile": "MGRS-38SNH",
+        "datetime": "2024-09-04T07:49:18.519000Z",
+        "eo:cloud_cover": 0.046901,
+        "s2:nodata_pixel_percentage": 23.422699,
+        "s2:processing_baseline": "05.11",
+        "earthsearch:boa_offset_applied": true,
+        "dn_offset": 0.0
+      }
+    ],
+    "pixels_filled_from_secondary": 187164,
+    "domain_valid_fraction": 0.9978
+  }
+}

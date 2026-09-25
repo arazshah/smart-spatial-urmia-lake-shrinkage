@@ -1,0 +1,190 @@
+From 01344b56143261459a824ac89ef778158187cacb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Sep 2026 14:55:29 +0330
+Subject: [PATCH] fix(planning): add area_perimeter and attribute_statistics to
+ OP_CATALOG
+
+calculate_area_perimeter and calculate_attribute_statistics are registered
+capabilities, but no logical op mapped to them, so "how large is the
+largest water body?" or "total area per class" could not be planned: after
+raster_to_vector the LLM had no area operation and no way to total a field
+(it reached for summarize_vector or invented op names that validation
+rejected). Adds both ops with param maps, LLM notes, and worked value
+shapes for attribute_statistics.fields/group_by. Found in the Lake Urmia
+case study.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FvhXYx8DqDTQLHNuj3FDfR
+---
+ orchestrator/planning/op_catalog.py      | 56 +++++++++++++++++++
+ orchestrator/planning/op_param_shapes.py |  9 +++
+ tests/test_op_catalog_vector_metrics.py  | 70 ++++++++++++++++++++++++
+ 3 files changed, 135 insertions(+)
+ create mode 100644 tests/test_op_catalog_vector_metrics.py
+
+diff --git a/orchestrator/planning/op_catalog.py b/orchestrator/planning/op_catalog.py
+index 1e1e679..774836d 100644
+--- a/orchestrator/planning/op_catalog.py
++++ b/orchestrator/planning/op_catalog.py
+@@ -852,6 +852,62 @@ OP_CATALOG: dict[str, OpDescriptor] = {
+         ),
+     ),
+ 
++    # ---------------------------------------------------------------------
++    # Vector metrics / attribute statistics
++    # ---------------------------------------------------------------------
++    "area_perimeter": OpDescriptor(
++        op_name="area_perimeter",
++        capability_name="calculate_area_perimeter",
++        input_map={
++            "vector": "features",
++        },
++        input_types={
++            "vector": "vector",
++        },
++        param_map={
++            "engine": "engine",
++            "precision": "precision",
++            "drop_failed": "drop_failed",
++            "source_crs": "source_crs",
++            "metadata": "metadata",
++        },
++        output_type="vector",
++        notes=(
++            "Add planar area (_area, square CRS units) and perimeter/length "
++            "(_perimeter, _length) to every feature. Use for 'how large is each "
++            "polygon / the largest water body / total area'; the layer must be "
++            "in a projected (metric) CRS - crs_transform first if it is not. "
++            "Typically after raster_to_vector(mode='components') or dissolve."
++        ),
++    ),
++
++    "attribute_statistics": OpDescriptor(
++        op_name="attribute_statistics",
++        capability_name="calculate_attribute_statistics",
++        input_map={
++            "vector": "features",
++        },
++        input_types={
++            "vector": "vector",
++        },
++        param_map={
++            "fields": "fields",
++            "group_by": "group_by",
++            "include_nulls": "include_nulls",
++            "numeric_only": "numeric_only",
++            "max_top_values": "max_top_values",
++            "precision": "precision",
++            "metadata": "metadata",
++        },
++        output_type="vector",
++        notes=(
++            "Descriptive statistics (count, min, max, sum, mean, median, stdev, "
++            "top values) of feature properties, optionally per group_by field. "
++            "Use to total/average a numeric field such as _area or pixel_count "
++            "across features, or per class/category."
++        ),
++    ),
++
+     # ---------------------------------------------------------------------
+     # Scoring / ranking / top-N
+     # ---------------------------------------------------------------------
+diff --git a/orchestrator/planning/op_param_shapes.py b/orchestrator/planning/op_param_shapes.py
+index 00a70ca..98c8a8f 100644
+--- a/orchestrator/planning/op_param_shapes.py
++++ b/orchestrator/planning/op_param_shapes.py
+@@ -230,6 +230,15 @@ PARAM_SHAPES: dict[tuple[str, str], ParamShape] = {
+         "a pixel value or list of pixel values to skip", ([0],),
+     ),
+     ("raster_to_vector", "nodata"): _NODATA,
++    ("calculate_attribute_statistics", "fields"): ParamShape(
++        "a property name or list of property names to summarize; omit to infer all fields",
++        (["_area", "pixel_count"], "_area"),
++    ),
++    ("calculate_attribute_statistics", "group_by"): ParamShape(
++        "a property name or list of property names; one output feature per distinct value "
++        "(combination), with the group in _group_value",
++        ("class_value", ["sector", "class_value"]),
++    ),
+     ("reclassify_raster", "rules"): ParamShape(
+         "ordered list of rule objects, first match wins: range {\"min\", \"max\", \"value\"}, "
+         "exact {\"equals\", \"value\"}, or set {\"values\": [...], \"value\"}; optional \"label\"",
+diff --git a/tests/test_op_catalog_vector_metrics.py b/tests/test_op_catalog_vector_metrics.py
+new file mode 100644
+index 0000000..3bf6c34
+--- /dev/null
++++ b/tests/test_op_catalog_vector_metrics.py
+@@ -0,0 +1,70 @@
++"""
++Regression test: the planner had no operation for polygon area/perimeter or
++for summarizing feature attributes.
++
++calculate_area_perimeter and calculate_attribute_statistics are registered
++plugin capabilities, but OP_CATALOG mapped no logical op to them, so a
++question like "how large is the largest water body?" or "total area per
++class" could not be expressed as a plan at all: after raster_to_vector the
++LLM had nowhere to go (it tried summarize_vector, which returns a
++feature-count summary, or invented an op name that validation rejected).
++Found in the Lake Urmia case study.
++
++Run:
++    pytest tests/test_op_catalog_vector_metrics.py -v
++"""
++
++from __future__ import annotations
++
++import json
++
++import pytest
++
++from orchestrator.capability_registry import CapabilityRegistry
++from orchestrator.planning.capability_resolver import RegistryCapabilityResolver
++from orchestrator.planning.dag_executor import DagExecutor
++from orchestrator.planning.llm_spec_generator import LLMQuerySpecGenerator, StaticLLMClient
++from orchestrator.planning.op_catalog import get_op
++from orchestrator.planning.planner import DeterministicPlanner, PlannerConfig
++
++RASTER = {
++    "data": [[1, 1, 0, 2],
++             [0, 0, 0, 2],
++             [1, 0, 0, 0]],
++    "metadata": {"transform": [10.0, 0.0, 500000.0, 0.0, -10.0, 4200000.0], "crs": "EPSG:32638"},
++}
++
++
++def test_ops_are_catalogued():
++    assert get_op("area_perimeter").capability_name == "calculate_area_perimeter"
++    assert get_op("attribute_statistics").capability_name == "calculate_attribute_statistics"
++
++
++def test_polygonize_measure_and_total_area_per_class():
++    plan = {
++        "raw_query": "area of each class",
++        "goal": "area_per_class",
++        "entities": [{"ref": "classes", "kind": "raster"}],
++        "operations": [
++            {"op": "raster_to_vector", "inputs": {"raster": "classes"},
++             "params": {"mode": "components", "include_values": [1, 2]}, "output": "polys"},
++            {"op": "area_perimeter", "inputs": {"vector": "polys"}, "params": {}, "output": "measured"},
++            {"op": "attribute_statistics", "inputs": {"vector": "measured"},
++             "params": {"fields": ["_area"], "group_by": "class_value"}, "output": "per_class"},
++        ],
++        "outputs": [{"kind": "json", "source": "per_class", "config": {}}],
++    }
++    spec = LLMQuerySpecGenerator(StaticLLMClient(json.dumps(plan))).generate("area of each class")
++    dag = DeterministicPlanner(PlannerConfig(strict_params=True)).build(spec)
++    result = DagExecutor(RegistryCapabilityResolver(CapabilityRegistry.from_plugin_modules())).execute(
++        dag, initial_inputs={"classes": RASTER})
++    assert result.success, result.error
++
++    measured = result.outputs["measured"]
++    areas = sorted(f["properties"]["_area"] for f in measured.features)
++    # class 1: a 2-cell bar and a single cell; class 2: a 2-cell bar (100 m2 cells)
++    assert areas == pytest.approx([100.0, 200.0, 200.0])
++
++    per_class = {f["properties"]["_group_value"]: f["properties"] for f in result.outputs["per_class"].features}
++    assert {k: v["_sum"] for k, v in per_class.items()} == {1: pytest.approx(300.0), 2: pytest.approx(200.0)}
++    assert per_class[1]["_count"] == 2
+-- 
+2.43.0
+
