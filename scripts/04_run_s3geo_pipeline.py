@@ -102,6 +102,7 @@ def main() -> int:
             w, s = stats["water"][sid], stats["salt"][sid]
             rows.append({"year": year, "sector_id": sid, "sector": names[sid],
                          "pixels": w["water_count"], "valid_pixels": w["water_valid_count"],
+                         "water_px": int(w["water_sum"] or 0), "salt_px": int(s["salt_sum"] or 0),
                          "water_km2": round((w["water_sum"] or 0) * PX_KM2, 3),
                          "salt_km2": round((s["salt_sum"] or 0) * PX_KM2, 3)})
         del refl
@@ -154,6 +155,8 @@ def main() -> int:
         change.append({"sector_id": sid, "sector": names[sid], "area_km2": round(r0["pixels"] * PX_KM2, 2),
                        f"water_{b}_km2": r0["water_km2"], f"water_{f}_km2": r1["water_km2"],
                        f"salt_{b}_km2": r0["salt_km2"], f"salt_{f}_km2": r1["salt_km2"],
+                       "water_lost_px": int(z_lost[sid]["lost_sum"] or 0),
+                       "water_to_salt_px": int(z_salt[sid]["tosalt_sum"] or 0),
                        "water_lost_km2": round((z_lost[sid]["lost_sum"] or 0) * PX_KM2, 3),
                        "water_to_salt_km2": round((z_salt[sid]["tosalt_sum"] or 0) * PX_KM2, 3)})
     change.sort(key=lambda x: -x["water_lost_km2"])

@@ -1,0 +1,7 @@
+qid,mode,ok,seconds,goal,operations,llm_attempts,repaired,model,error
+Q1,replay,True,3.2,classes,band_math,1,False,NONE - hand-written reference plan used only to check that the question is expressible in s3geo's operation catalog; NOT an LLM output,
+Q2,replay,True,4.5,w,band_math -> zonal_statistics,1,False,NONE - hand-written reference plan used only to check that the question is expressible in s3geo's operation catalog; NOT an LLM output,
+Q3,replay,True,5.4,s,band_math -> zonal_statistics,1,False,NONE - hand-written reference plan used only to check that the question is expressible in s3geo's operation catalog; NOT an LLM output,
+Q4,replay,True,6.1,l,band_math -> zonal_statistics,1,False,NONE - hand-written reference plan used only to check that the question is expressible in s3geo's operation catalog; NOT an LLM output,
+Q5,replay,True,5.6,b,band_math -> raster_to_vector -> area_perimeter -> attribute_statistics,1,False,NONE - hand-written reference plan used only to check that the question is expressible in s3geo's operation catalog; NOT an LLM output,
+Q6,replay,True,7.0,t,band_math -> zonal_statistics,1,False,NONE - hand-written reference plan used only to check that the question is expressible in s3geo's operation catalog; NOT an LLM output,

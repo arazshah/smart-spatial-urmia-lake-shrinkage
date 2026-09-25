@@ -24,167 +24,167 @@
     {
       "step": "band_math class[2017]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 3.04
+      "seconds": 2.89
     },
     {
       "step": "band_math water[2017]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.86
+      "seconds": 0.99
     },
     {
       "step": "zonal[water]",
       "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 1.78
+      "seconds": 1.81
     },
     {
       "step": "band_math salt[2017]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.91
+      "seconds": 1.02
     },
     {
       "step": "zonal[salt]",
       "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 1.71
+      "seconds": 1.67
     },
     {
       "step": "band_math class[2018]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 2.95
+      "seconds": 2.78
     },
     {
       "step": "band_math water[2018]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.89
+      "seconds": 0.97
     },
     {
       "step": "zonal[water]",
       "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.24
+      "seconds": 2.31
     },
     {
       "step": "band_math salt[2018]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 0.93
+    },
+    {
+      "step": "zonal[salt]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.31
+    },
+    {
+      "step": "band_math class[2019]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 3.0
+    },
+    {
+      "step": "band_math water[2019]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 0.7
+    },
+    {
+      "step": "zonal[water]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.18
+    },
+    {
+      "step": "band_math salt[2019]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 0.87
+    },
+    {
+      "step": "zonal[salt]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 1.98
+    },
+    {
+      "step": "band_math class[2020]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 2.61
+    },
+    {
+      "step": "band_math water[2020]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 1.05
+    },
+    {
+      "step": "zonal[water]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.29
+    },
+    {
+      "step": "band_math salt[2020]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 0.87
+    },
+    {
+      "step": "zonal[salt]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.34
+    },
+    {
+      "step": "band_math class[2021]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 2.71
+    },
+    {
+      "step": "band_math water[2021]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 1.0
+    },
+    {
+      "step": "zonal[water]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.26
+    },
+    {
+      "step": "band_math salt[2021]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 0.87
+    },
+    {
+      "step": "zonal[salt]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.26
+    },
+    {
+      "step": "band_math class[2022]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 2.69
+    },
+    {
+      "step": "band_math water[2022]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 1.01
+    },
+    {
+      "step": "zonal[water]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.18
+    },
+    {
+      "step": "band_math salt[2022]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
       "seconds": 0.88
     },
     {
       "step": "zonal[salt]",
       "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.36
-    },
-    {
-      "step": "band_math class[2019]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 2.81
-    },
-    {
-      "step": "band_math water[2019]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.86
-    },
-    {
-      "step": "zonal[water]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
       "seconds": 2.17
     },
     {
-      "step": "band_math salt[2019]",
+      "step": "band_math class[2023]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.86
+      "seconds": 2.7
     },
     {
-      "step": "zonal[salt]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.13
-    },
-    {
-      "step": "band_math class[2020]",
+      "step": "band_math water[2023]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 2.58
-    },
-    {
-      "step": "band_math water[2020]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.9
-    },
-    {
-      "step": "zonal[water]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.24
-    },
-    {
-      "step": "band_math salt[2020]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.84
-    },
-    {
-      "step": "zonal[salt]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.14
-    },
-    {
-      "step": "band_math class[2021]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 2.97
-    },
-    {
-      "step": "band_math water[2021]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.94
-    },
-    {
-      "step": "zonal[water]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.22
-    },
-    {
-      "step": "band_math salt[2021]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.99
-    },
-    {
-      "step": "zonal[salt]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.24
-    },
-    {
-      "step": "band_math class[2022]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 2.6
-    },
-    {
-      "step": "band_math water[2022]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 1.02
+      "seconds": 1.04
     },
     {
       "step": "zonal[water]",
       "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
       "seconds": 2.12
-    },
-    {
-      "step": "band_math salt[2022]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.82
-    },
-    {
-      "step": "zonal[salt]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.15
-    },
-    {
-      "step": "band_math class[2023]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 2.71
-    },
-    {
-      "step": "band_math water[2023]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.98
-    },
-    {
-      "step": "zonal[water]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.33
     },
     {
       "step": "band_math salt[2023]",
@@ -194,92 +194,92 @@
     {
       "step": "zonal[salt]",
       "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.29
+      "seconds": 2.12
     },
     {
       "step": "band_math class[2024]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 2.78
+      "seconds": 2.7
     },
     {
       "step": "band_math water[2024]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.97
+      "seconds": 0.99
     },
     {
       "step": "zonal[water]",
       "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.3
+      "seconds": 2.26
     },
     {
       "step": "band_math salt[2024]",
       "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.88
+      "seconds": 0.9
     },
     {
       "step": "zonal[salt]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.2
-    },
-    {
-      "step": "band_math class[2025]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 2.64
-    },
-    {
-      "step": "band_math water[2025]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 1.01
-    },
-    {
-      "step": "zonal[water]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.12
-    },
-    {
-      "step": "band_math salt[2025]",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.91
-    },
-    {
-      "step": "zonal[salt]",
-      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 1.99
-    },
-    {
-      "step": "band_math transition",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 1.09
-    },
-    {
-      "step": "band_math water_lost",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 1.11
-    },
-    {
-      "step": "band_math water_to_salt",
-      "plugin_fn": "plugins.band_math.calculate_band_math",
-      "seconds": 0.95
-    },
-    {
-      "step": "zonal[lost]",
       "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
       "seconds": 2.19
     },
     {
+      "step": "band_math class[2025]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 2.75
+    },
+    {
+      "step": "band_math water[2025]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 0.93
+    },
+    {
+      "step": "zonal[water]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.18
+    },
+    {
+      "step": "band_math salt[2025]",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 0.85
+    },
+    {
+      "step": "zonal[salt]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.37
+    },
+    {
+      "step": "band_math transition",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 1.03
+    },
+    {
+      "step": "band_math water_lost",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 1.31
+    },
+    {
+      "step": "band_math water_to_salt",
+      "plugin_fn": "plugins.band_math.calculate_band_math",
+      "seconds": 1.0
+    },
+    {
+      "step": "zonal[lost]",
+      "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
+      "seconds": 2.22
+    },
+    {
       "step": "zonal[tosalt]",
       "plugin_fn": "plugins.zonal_statistics.calculate_zonal_statistics",
-      "seconds": 2.14
+      "seconds": 2.25
     },
     {
       "step": "raster_to_vector water[2018]",
       "plugin_fn": "plugins.raster_to_vector.raster_to_vector",
-      "seconds": 19.02
+      "seconds": 19.65
     },
     {
       "step": "area_perimeter water[2018]",
       "plugin_fn": "plugins.area_perimeter_calc.calculate_area_perimeter",
-      "seconds": 0.92
+      "seconds": 0.99
     },
     {
       "step": "attribute_statistics water[2018]",
@@ -289,12 +289,12 @@
     {
       "step": "raster_to_vector water[2025]",
       "plugin_fn": "plugins.raster_to_vector.raster_to_vector",
-      "seconds": 3.2
+      "seconds": 3.46
     },
     {
       "step": "area_perimeter water[2025]",
       "plugin_fn": "plugins.area_perimeter_calc.calculate_area_perimeter",
-      "seconds": 0.97
+      "seconds": 0.89
     },
     {
       "step": "attribute_statistics water[2025]",

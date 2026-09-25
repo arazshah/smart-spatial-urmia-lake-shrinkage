@@ -1,0 +1,12 @@
+{
+  "mode": "replay",
+  "llm": {
+    "base_url": "https://api.avalai.ir/v1 (s3geo default)",
+    "model": "gpt-4o-mini (s3geo default)"
+  },
+  "questions": 6,
+  "executed": 6,
+  "first_attempt": 6,
+  "checks": 11,
+  "checks_passed": 11
+}

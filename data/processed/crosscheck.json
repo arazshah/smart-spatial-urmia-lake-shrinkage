@@ -1,0 +1,18 @@
+{
+  "checked": 197,
+  "mismatches": [],
+  "bodies": {
+    "2018": {
+      "bodies": 11020,
+      "largest_px": 3598325,
+      "largest_km2_polygon": 1439.33,
+      "total_km2_polygon": 1497.3404
+    },
+    "2025": {
+      "bodies": 10056,
+      "largest_px": 496926,
+      "largest_km2_polygon": 198.7704,
+      "total_km2_polygon": 293.0336
+    }
+  }
+}

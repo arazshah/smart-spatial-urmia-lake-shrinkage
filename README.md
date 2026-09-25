@@ -6,8 +6,11 @@ gain or lose between late summer 2018 and late summer 2025, and along which
 shore? Sentinel-2 L2A at 20 m, every analytical step an s3geo plugin call, and
 the same questions asked of `s3geo.query()` in plain language.
 
-**Status:** data pipeline and reference analysis done (scripts 01–04);
-LLM-planned run (05), cross-check (06), figures (07) and paper in progress.
+**Status:** data pipeline, reference analysis, independent cross-check
+(197/197 numbers match) and figures done (01–04, 06, 07). The six questions
+for `s3geo.query()` (05) are written and all six are expressible (hand-written
+reference plans: 6/6 executed, 11/11 checks pass, `llm/reference_results/`);
+the live LLM run is waiting for access to `api.avalai.ir`. Paper not started.
 Five s3geo defects found and fixed upstream (see `UPSTREAM.md`, `bugs/`).
 
 ## Headline numbers (reference run, `data/processed/run_summary.json`)
@@ -28,4 +31,6 @@ pip install -r requirements.txt
 cd scripts
 python 01_boundaries.py && python 02_fetch_sentinel2.py && python 03_prepare_inputs.py
 python 04_run_s3geo_pipeline.py
+MODE=live python 05_run_s3geo_queries.py     # LLM_API_KEY=... (avalai)
+python 06_crosscheck.py && python 07_figures.py
 ```

@@ -1,0 +1,154 @@
+{
+  "qid": "Q5",
+  "question": "(see scripts/05_run_s3geo_queries.py)",
+  "ok": true,
+  "error": null,
+  "plan": {
+    "raw_query": "(see scripts/05)",
+    "goal": "b",
+    "entities": [
+      {
+        "ref": "refl_2025",
+        "kind": "raster",
+        "binding": {},
+        "hints": {}
+      }
+    ],
+    "operations": [
+      {
+        "op": "band_math",
+        "inputs": {
+          "raster": "refl_2025"
+        },
+        "params": {
+          "expression": "where(((safe_div(b1 - b3, b1 + b3, 0) > 0) and (b2 < 0.3)), 1, 0)"
+        },
+        "output": "water"
+      },
+      {
+        "op": "raster_to_vector",
+        "inputs": {
+          "raster": "water"
+        },
+        "params": {
+          "include_values": [
+            1
+          ],
+          "mode": "components"
+        },
+        "output": "bodies"
+      },
+      {
+        "op": "area_perimeter",
+        "inputs": {
+          "vector": "bodies"
+        },
+        "params": {},
+        "output": "measured"
+      },
+      {
+        "op": "attribute_statistics",
+        "inputs": {
+          "vector": "measured"
+        },
+        "params": {
+          "fields": [
+            "_area"
+          ]
+        },
+        "output": "area_stats"
+      }
+    ],
+    "outputs": [
+      {
+        "kind": "json",
+        "source": "area_stats",
+        "format": "json",
+        "config": {}
+      }
+    ],
+    "metadata": {
+      "language": "en",
+      "assumptions": []
+    }
+  },
+  "query_spec": null,
+  "attempts": [
+    {
+      "number": 1,
+      "plan": {
+        "raw_query": "(see scripts/05)",
+        "goal": "b",
+        "entities": [
+          {
+            "ref": "refl_2025",
+            "kind": "raster",
+            "binding": {},
+            "hints": {}
+          }
+        ],
+        "operations": [
+          {
+            "op": "band_math",
+            "inputs": {
+              "raster": "refl_2025"
+            },
+            "params": {
+              "expression": "where(((safe_div(b1 - b3, b1 + b3, 0) > 0) and (b2 < 0.3)), 1, 0)"
+            },
+            "output": "water"
+          },
+          {
+            "op": "raster_to_vector",
+            "inputs": {
+              "raster": "water"
+            },
+            "params": {
+              "include_values": [
+                1
+              ],
+              "mode": "components"
+            },
+            "output": "bodies"
+          },
+          {
+            "op": "area_perimeter",
+            "inputs": {
+              "vector": "bodies"
+            },
+            "params": {},
+            "output": "measured"
+          },
+          {
+            "op": "attribute_statistics",
+            "inputs": {
+              "vector": "measured"
+            },
+            "params": {
+              "fields": [
+                "_area"
+              ]
+            },
+            "output": "area_stats"
+          }
+        ],
+        "outputs": [
+          {
+            "kind": "json",
+            "source": "area_stats",
+            "format": "json",
+            "config": {}
+          }
+        ],
+        "metadata": {
+          "language": "en",
+          "assumptions": []
+        }
+      },
+      "error": null
+    }
+  ],
+  "llm": {
+    "model": "NONE - hand-written reference plan used only to check that the question is expressible in s3geo's operation catalog; NOT an LLM output"
+  }
+}
