@@ -10,3 +10,4 @@ data/processed/*.geojson
 __pycache__/
 .ipynb_checkpoints/
 .env
+report/

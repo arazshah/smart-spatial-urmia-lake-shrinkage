@@ -42,10 +42,18 @@ def items_for(date: str) -> dict[str, dict]:
     g = load(PROC / "grid.json")
     from rasterio.warp import transform_bounds
     bbox = transform_bounds(WORK_CRS, "EPSG:4326", *g["bounds"])
-    r = requests.post(STAC_URL, json={"collections": [STAC_COLLECTION], "bbox": list(bbox),
-                                      "datetime": f"{date}T00:00:00Z/{date}T23:59:59Z", "limit": 100},
-                      headers={"User-Agent": USER_AGENT}, timeout=60)
-    r.raise_for_status()
+    body = {"collections": [STAC_COLLECTION], "bbox": list(bbox),
+            "datetime": f"{date}T00:00:00Z/{date}T23:59:59Z", "limit": 100}
+    for i in range(5):  # the STAC endpoint occasionally times out; retry with backoff
+        try:
+            r = requests.post(STAC_URL, json=body, headers={"User-Agent": USER_AGENT}, timeout=(20, 120))
+            r.raise_for_status()
+            break
+        except requests.RequestException as exc:
+            if i == 4:
+                raise
+            print(f"    STAC search retry {i + 1}/4 for {date}: {type(exc).__name__}")
+            time.sleep(10 * (i + 1))
     best: dict[str, dict] = {}
     for it in r.json()["features"]:
         p = it["properties"]
